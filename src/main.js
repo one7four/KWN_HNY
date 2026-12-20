@@ -84,7 +84,14 @@ function fillInfo() {
 // typing rhythm: steady keys, short breath at spaces, longer pause between paragraphs
 function writeLetter() {
   const letter = $('letter'), spans = [...letter.querySelectorAll('.ink .g')], sign = $('signoff');
+  // the caret floats above the text (absolutely positioned) instead of sitting inside it:
+  // an element inside the text adds a line-break chance, which made words jump between lines while typing
   const pen = document.createElement('span'); pen.className = 'pen'; pen.setAttribute('aria-hidden', 'true');
+  const ink = $('letterText'); ink.append(pen);
+  const placePen = sp => {
+    const r = sp.getBoundingClientRect(), b = ink.getBoundingClientRect();
+    pen.style.transform = `translate(${r.right - b.left + 1}px,${r.top - b.top + (r.height - 24) / 2}px)`;
+  };
   let i = 0, timer = 0, done = false;
   const finish = () => {
     if (done) return; done = true; clearTimeout(timer);
@@ -95,7 +102,7 @@ function writeLetter() {
   letter.addEventListener('click', finish);
   const step = () => {
     if (i >= spans.length) { pen.remove(); setTimeout(() => { done = true; $('skipHint').hidden = true; letter.classList.remove('writing'); requestAnimationFrame(() => requestAnimationFrame(() => sign.classList.add('on'))); }, 500); setTimeout(() => $('seal').classList.add('on'), 1400); return; }
-    const sp = spans[i++]; sp.classList.add('on'); sp.closest('p').classList.add('started'); sp.after(pen);
+    const sp = spans[i++]; sp.classList.add('on'); sp.closest('p').classList.add('started'); placePen(sp);
     const ch = sp.textContent, next = spans[i];
     let wait = 28 + Math.random() * 25;
     if (ch === ' ') wait = 175 + Math.random() * 105;

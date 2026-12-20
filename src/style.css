@@ -81,8 +81,8 @@ main{margin-top:-10px;--perf:radial-gradient(circle at 10px 0,transparent 6px,#0
 .ink .keep{white-space:nowrap}
 .ink .g{opacity:0;transition:opacity .12s}
 .ink .g.on{opacity:1}
-.pen{display:inline-block;width:0;position:relative}
-.pen::after{content:"";position:absolute;left:1px;bottom:-5px;width:2px;height:24px;background:var(--red);animation:blink .9s steps(2) infinite}
+.ink{position:relative}
+.pen{position:absolute;left:0;top:0;width:2px;height:24px;background:var(--red);pointer-events:none;animation:blink .9s steps(2) infinite}
 @keyframes blink{50%{opacity:0}}
 .signrow{display:flex;justify-content:flex-end;align-items:center;gap:16px;margin-top:24px}
 .sign{text-align:center;font-size:16px;font-weight:600;line-height:1.6;opacity:0;transition:opacity .8s}
