@@ -1,0 +1,512 @@
+import './style.css';
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import * as T from './textures.js';
+import { MusicBox } from './music.js';
+import { SHOP } from './shop.js';
+
+const $ = id => document.getElementById(id);
+const clamp01 = x => Math.min(1, Math.max(0, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+const easeIO = x => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const easeBack = x => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const win = (t, a, d) => clamp01((t - a) / d);
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------------- info section (HTML) ---------------- */
+const isTodo = v => typeof v === 'string' && v.startsWith('[');
+const clean = v => (isTodo(v) ? v.replace(/^\[|\]$/g, '') : v);
+function setText(el, v) { el.textContent = clean(v); if (isTodo(v)) el.classList.add('todo'); }
+function fillInfo() {
+  setText($('wish'), SHOP.wish);
+  $('signoff').innerHTML = SHOP.signoff.split('\n').map(s => s.replace(/[<>&]/g, '')).join('<br>');
+  for (const h of SHOP.holidays) {
+    const li = document.createElement('li');
+    const d = document.createElement('span'); d.className = 'd'; setText(d, h.day);
+    const t = document.createElement('span'); t.className = 'tag ' + h.status; t.textContent = h.label;
+    li.append(d, t); $('sched').append(li);
+  }
+  setText($('schedNote'), SHOP.holidayNote);
+  for (const [i, k, v] of [['📍', 'ที่อยู่', SHOP.address], ['🕗', 'เวลาเปิด', SHOP.hours], ['📞', 'โทร', SHOP.phone]]) {
+    const li = document.createElement('li');
+    li.innerHTML = `<span>${i}</span><span><span class="k">${k}</span><span class="v"></span></span>`;
+    setText(li.querySelector('.v'), v); $('infoList').append(li);
+  }
+  const link = (el, url) => { el.href = clean(url); if (isTodo(url)) el.classList.add('todo'); };
+  link($('lineBtn'), SHOP.lineUrl); link($('mapBtn'), SHOP.mapUrl);
+  link($('callBtn'), 'tel:' + clean(SHOP.phone).replace(/[^0-9+]/g, ''));
+  if (isTodo(SHOP.phone)) $('callBtn').classList.add('todo');
+}
+fillInfo();
+
+// draw paper art only after the fonts are in (Thai + deco fonts)
+await Promise.race([
+  Promise.all(['400 20px Limelight', '400 20px Chonburi', '400 20px Sarabun', '600 20px Sarabun', '400 20px "Josefin Sans"'].map(f => document.fonts.load(f, 'Aกข'))),
+  new Promise(r => setTimeout(r, 5000)),
+]).catch(() => {});
+
+/* ---------------- renderer ---------------- */
+const canvas = $('gl');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+} catch (e) {
+  document.body.classList.add('flat');
+  $('stage').innerHTML = '<div class="flatmsg"><h1>Happy New Year 2027</h1><p>สวัสดีปีใหม่ 2570<br>จากร้าน Kiatwattana นครสวรรค์</p></div>';
+  throw e;
+}
+const mobile = Math.min(innerWidth, innerHeight) < 600;
+const DPR = Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2);
+renderer.setPixelRatio(DPR);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x150d10);
+scene.fog = new THREE.Fog(0x150d10, 12, 26);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
+scene.environmentIntensity = .55;
+
+const camera = new THREE.PerspectiveCamera(36, 1, .1, 80);
+
+/* ---------------- lights ---------------- */
+scene.add(new THREE.HemisphereLight(0xfff0dd, 0x2a1418, .55));
+const key = new THREE.DirectionalLight(0xffe2b8, 1.9);
+key.position.set(3.2, 7.5, 5.5); key.castShadow = true;
+key.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
+Object.assign(key.shadow.camera, { left: -4.5, right: 4.5, top: 4.5, bottom: -4.5, near: 1, far: 20 });
+key.shadow.bias = -.0004; key.shadow.normalBias = .02; key.shadow.radius = 4;
+scene.add(key);
+const stageLight = new THREE.SpotLight(0xffcf96, 0, 0, .5, .75, 1.3);
+stageLight.position.set(0, 3.4, 3.2); stageLight.target.position.set(0, .9, -.6);
+scene.add(stageLight, stageLight.target);
+const glow = new THREE.PointLight(0xffb36b, 0, 4, 1.6); glow.position.set(0, 1.6, 1.25); scene.add(glow);
+
+/* ---------------- textures ---------------- */
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+function canvasTex(c, srgb = true) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.anisotropy = Math.min(8, maxAniso);
+  return t;
+}
+function paperPair(draw, w = T.PX, h = T.PH) {
+  const a = T.makeCanvas(w, h), b = T.makeCanvas(w, h);
+  const extra = draw(a.getContext('2d'), 'color'); draw(b.getContext('2d'), 'mask');
+  return { map: canvasTex(a), mask: canvasTex(b, false), extra };
+}
+function paperMat({ map, mask }) {
+  return new THREE.MeshStandardMaterial({ map, metalnessMap: mask, roughnessMap: mask, metalness: 1, roughness: 1, alphaTest: .5 });
+}
+function paperMesh(pair, w, h) {
+  const g = new THREE.Group();
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), paperMat(pair));
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: pair.map, color: 0x6e5844, roughness: .9, alphaTest: .5, side: THREE.BackSide }));
+  back.position.z = -.007;
+  for (const m of [front, back]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
+  g.userData.front = front;
+  return g;
+}
+
+/* ---------------- table ---------------- */
+{
+  const c = T.makeCanvas(1024, 1024); T.drawWood(c.getContext('2d'));
+  const tex = canvasTex(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 3);
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), new THREE.MeshStandardMaterial({ map: tex, roughness: .62, metalness: 0 }));
+  table.rotation.x = -Math.PI / 2; table.receiveShadow = true; scene.add(table);
+}
+
+/* ---------------- card base ---------------- */
+const LW = T.LAYER_W, LH = T.LAYER_H;
+const BASE_T = .09, BX = LW / 2 + .06, BZ0 = -1.2, BZ1 = 1.0;
+{
+  const cols = [0xc9ac7a, 0xb21c23, 0xf1e2c4, 0xd4a648, 0xb21c23];
+  const h = BASE_T / cols.length;
+  cols.forEach((col, i) => {
+    const inset = (i % 2) * .006;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(BX * 2 - inset * 2, h, BZ1 - BZ0 - inset * 2),
+      new THREE.MeshStandardMaterial({ color: col, roughness: col === 0xd4a648 ? .35 : .85, metalness: col === 0xd4a648 ? 1 : 0 }));
+    m.position.set(0, h * (i + .5), (BZ0 + BZ1) / 2); m.castShadow = m.receiveShadow = true; scene.add(m);
+  });
+  const fc = T.makeCanvas(1024, 720); T.drawFloor(fc.getContext('2d'));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(BX * 2 - .04, BZ1 - BZ0 - .04), new THREE.MeshStandardMaterial({ map: canvasTex(fc), roughness: .55 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, BASE_T + .0008, (BZ0 + BZ1) / 2); floor.receiveShadow = true; scene.add(floor);
+}
+
+/* ---------------- greeting note (slides out, unfolds) ---------------- */
+const NW = 2.5, NH = NW * T.NOTE_PX[1] / T.NOTE_PX[0];
+const note = new THREE.Group(); scene.add(note);
+const NOTE_Z0 = -.4, NOTE_Z1 = 1.1;
+let notePanelB;
+{
+  const A = paperPair(T.drawNoteA, ...T.NOTE_PX), B = paperPair(T.drawNoteB, ...T.NOTE_PX);
+  const a = new THREE.Mesh(new THREE.PlaneGeometry(NW, NH), paperMat(A));
+  a.rotation.x = -Math.PI / 2; a.position.set(0, .003, NH / 2); a.receiveShadow = true; a.castShadow = true; note.add(a);
+  notePanelB = new THREE.Group(); notePanelB.position.set(0, .006, NH); note.add(notePanelB);
+  const b = new THREE.Mesh(new THREE.PlaneGeometry(NW, NH), paperMat(B));
+  b.rotation.x = -Math.PI / 2; b.position.set(0, -.003, NH / 2); b.castShadow = true; b.receiveShadow = true;
+  const bBack = new THREE.Mesh(new THREE.PlaneGeometry(NW, NH), new THREE.MeshStandardMaterial({ color: 0xe9d6b0, roughness: .9 }));
+  bBack.rotation.x = Math.PI / 2; bBack.position.set(0, -.0045, NH / 2);
+  notePanelB.add(b, bBack);
+}
+
+/* ---------------- pop-up layers ---------------- */
+// back → front; zOpen = where each layer stands when the card is open
+const LAYERS = [
+  { name: 'sky', draw: T.drawSky, zOpen: -1.0 },
+  { name: 'clock', draw: T.drawClock, zOpen: -.5 },
+  { name: 'props', draw: T.drawProps, zOpen: .02 },
+  { name: 'curtains', draw: T.drawCurtains, zOpen: .48 },
+  { name: 'frame', draw: T.drawFrame, zOpen: .93 },
+];
+const NL = LAYERS.length;
+const toLocal = (px, py) => new THREE.Vector3((px / T.PX - .5) * LW, (.5 - py / T.PH) * LH, 0);
+for (const [i, L] of LAYERS.entries()) {
+  const pair = paperPair(L.draw);
+  L.pivot = new THREE.Group();
+  L.mesh = paperMesh(pair, LW, LH); L.mesh.position.y = LH / 2; L.pivot.add(L.mesh);
+  L.zClosed = .93 - (NL - 1 - i) * .012;
+  L.yClosed = BASE_T + .004 + i * .011;
+  L.extra = pair.extra;
+  scene.add(L.pivot);
+}
+const byName = Object.fromEntries(LAYERS.map(L => [L.name, L]));
+
+// clock hands
+const hands = {};
+{
+  const gold = new THREE.MeshStandardMaterial({ color: 0xe2b450, metalness: 1, roughness: .28 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x3a0a0e, roughness: .6 });
+  const centre = toLocal(T.CLOCK.cx, T.CLOCK.cy); const R = T.CLOCK.r / T.PX * LW;
+  const mk = (len, w, mat, z) => {
+    const geo = new THREE.BoxGeometry(w, len, .006); geo.translate(0, len / 2 - len * .15, 0);
+    const m = new THREE.Mesh(geo, mat); m.position.set(centre.x, centre.y, z); m.castShadow = true; byName.clock.mesh.add(m); return m;
+  };
+  hands.h = mk(R * .55, .028, gold, .012);
+  hands.m = mk(R * .82, .02, gold, .018);
+  hands.s = mk(R * .9, .007, new THREE.MeshStandardMaterial({ color: 0xc92127, roughness: .5 }), .024);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .012, 20), gold); cap.rotation.x = Math.PI / 2; cap.position.set(centre.x, centre.y, .03);
+  byName.clock.mesh.add(cap); void dark;
+}
+
+// marquee bulbs on the frame (HDR colours drive the bloom)
+const bulbPos = byName.frame.extra;
+const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.024, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }), bulbPos.length);
+bulbPos.forEach(([x, y], i) => { const p = toLocal(x, y); bulbs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, .016)); bulbs.setColorAt(i, new THREE.Color(1, .8, .5)); });
+byName.frame.mesh.add(bulbs);
+
+// ticket stub tucked on the frame
+{
+  const pair = paperPair(T.drawTicket, ...T.TICKET_PX);
+  const tw = .66, th = tw * T.TICKET_PX[1] / T.TICKET_PX[0];
+  const t = new THREE.Mesh(new THREE.PlaneGeometry(tw, th), paperMat(pair));
+  t.position.set(1.12, -.42, .03); t.rotation.z = .16; t.castShadow = true;
+  byName.frame.mesh.add(t);
+}
+
+/* ---------------- fireworks (behind the clock, in front of the sky) ---------------- */
+const FW_MAX = 2200;
+const fw = {
+  pos: new Float32Array(FW_MAX * 3), vel: new Float32Array(FW_MAX * 3), col: new Float32Array(FW_MAX * 3),
+  life: new Float32Array(FW_MAX), max: new Float32Array(FW_MAX), size: new Float32Array(FW_MAX), alpha: new Float32Array(FW_MAX),
+  kind: new Uint8Array(FW_MAX), next: 0,
+};
+const fwGeo = new THREE.BufferGeometry();
+fwGeo.setAttribute('position', new THREE.BufferAttribute(fw.pos, 3).setUsage(THREE.DynamicDrawUsage));
+fwGeo.setAttribute('aColor', new THREE.BufferAttribute(fw.col, 3).setUsage(THREE.DynamicDrawUsage));
+fwGeo.setAttribute('aSize', new THREE.BufferAttribute(fw.size, 1).setUsage(THREE.DynamicDrawUsage));
+fwGeo.setAttribute('aAlpha', new THREE.BufferAttribute(fw.alpha, 1).setUsage(THREE.DynamicDrawUsage));
+const fwMat = new THREE.ShaderMaterial({
+  uniforms: { uScale: { value: 800 } },
+  vertexShader: `attribute vec3 aColor; attribute float aSize; attribute float aAlpha; varying vec3 vC; varying float vA;
+    uniform float uScale; void main(){ vC=aColor; vA=aAlpha; vec4 mv=modelViewMatrix*vec4(position,1.); gl_PointSize=aSize*uScale/-mv.z; gl_Position=projectionMatrix*mv; }`,
+  fragmentShader: `varying vec3 vC; varying float vA; void main(){ float d=length(gl_PointCoord-.5); float a=smoothstep(.5,.0,d); a*=a; if(vA*a<.01) discard; gl_FragColor=vec4(vC*a*vA, 1.); }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+});
+const fwPoints = new THREE.Points(fwGeo, fwMat); fwPoints.frustumCulled = false; fwPoints.position.z = .1;
+byName.sky.mesh.add(fwPoints);
+const FW_COLS = [[1, .78, .38], [1, .93, .75], [1, .35, .3], [1, .55, .7], [.85, .9, 1], [1, .7, .2]];
+function fwSpawn(x, y, z, vx, vy, vz, col, life, size, kind) {
+  const i = fw.next; fw.next = (fw.next + 1) % FW_MAX;
+  fw.pos.set([x, y, z], i * 3); fw.vel.set([vx, vy, vz], i * 3); fw.col.set(col, i * 3);
+  fw.life[i] = life; fw.max[i] = life; fw.size[i] = size; fw.kind[i] = kind;
+}
+function burst(x, y) {
+  const c = FW_COLS[Math.random() * FW_COLS.length | 0], c2 = FW_COLS[Math.random() * FW_COLS.length | 0];
+  const n = mobile ? 70 : 110, sp = .38 + Math.random() * .25, hdr = 3.2;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = sp * (.75 + Math.random() * .3), u = Math.random() * 2 - 1;
+    const col = (i % 4 ? c : c2).map(v => v * hdr);
+    fwSpawn(x, y, 0, Math.cos(a) * s * Math.sqrt(1 - u * u), Math.sin(a) * s * Math.sqrt(1 - u * u), u * s * .3, col, 1.3 + Math.random() * .6, .05 + Math.random() * .025, 1);
+  }
+  for (let i = 0; i < 14; i++) fwSpawn(x, y, .01, 0, 0, 0, [5, 4.4, 3.2], .12 + i * .004, .22 - i * .01, 2); // flash
+  music.pop();
+}
+function rocket(tx, ty) {
+  const x0 = tx + (Math.random() - .5) * .3;
+  fwSpawn(x0, -.7, 0, (tx - x0) / .6, (ty + .7) / .6, 0, [4, 3.2, 2], .6, .045, 3);
+}
+function updateFireworks(dt) {
+  for (let i = 0; i < FW_MAX; i++) {
+    if (fw.life[i] <= 0) { fw.alpha[i] = 0; continue; }
+    fw.life[i] -= dt;
+    const k = fw.kind[i], j = i * 3;
+    if (k === 1) { fw.vel[j] *= .985; fw.vel[j + 1] = fw.vel[j + 1] * .985 - .32 * dt; }
+    fw.pos[j] += fw.vel[j] * dt; fw.pos[j + 1] += fw.vel[j + 1] * dt; fw.pos[j + 2] += fw.vel[j + 2] * dt;
+    const lr = fw.life[i] / fw.max[i];
+    fw.alpha[i] = k === 1 ? Math.min(1, lr * 1.6) * (.75 + .25 * Math.sin(fw.life[i] * 40 + i)) : k === 2 ? lr : 1;
+    if (k === 3) { // rocket: leave a sparkle trail, explode when spent
+      if (Math.random() < .6) fwSpawn(fw.pos[j], fw.pos[j + 1], 0, (Math.random() - .5) * .05, -.08, 0, [3, 2.2, 1.2], .35, .025, 1);
+      if (fw.life[i] <= 0) burst(fw.pos[j], fw.pos[j + 1]);
+    }
+  }
+  for (const n of ['position', 'aColor', 'aSize', 'aAlpha']) fwGeo.attributes[n].needsUpdate = true;
+}
+function launchRandom() { rocket((Math.random() - .5) * 2.0, .1 + Math.random() * .45); }
+
+/* ---------------- confetti ---------------- */
+const CF = mobile ? 360 : 520;
+const cfMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(.065, .038),
+  new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: .55, roughness: .32 }), CF);
+cfMesh.castShadow = true; cfMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(cfMesh);
+const CF_COLS = [0xc92127, 0xe5cea4, 0xd9a441, 0xf4e8cf, 0xe0464b, 0xd9a441].map(c => new THREE.Color(c));
+const cf = Array.from({ length: CF }, (_, i) => ({ p: new THREE.Vector3(0, -5, 0), v: new THREE.Vector3(), r: new THREE.Euler(), s: new THREE.Vector3(), live: false, landed: false, ph: Math.random() * 9 }));
+cf.forEach((c, i) => cfMesh.setColorAt(i, CF_COLS[i % CF_COLS.length]));
+let cfNext = 0;
+const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
+function cfSpawn(x, y, z, vx = 0, vy = 0, vz = 0) {
+  const c = cf[cfNext]; cfNext = (cfNext + 1) % CF;
+  c.p.set(x, y, z); c.v.set(vx, vy, vz); c.r.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+  c.s.set((Math.random() - .5) * 9, (Math.random() - .5) * 9, (Math.random() - .5) * 6); c.live = true; c.landed = false;
+}
+let openAmt = 0, noteAmt = 0;
+function groundY(x, z) {
+  if (Math.abs(x) < BX && z > BZ0 && z < BZ1) return openAmt < .5 ? LAYERS[NL - 1].yClosed + .01 : BASE_T + .002;
+  if (noteAmt > .9 && Math.abs(x) < NW / 2 && z > NOTE_Z1 && z < NOTE_Z1 + NH * 2) return .012;
+  return .002;
+}
+function scatterConfetti() { // a few already on the table, like the original
+  for (let i = 0; i < 70; i++) {
+    let x, z; do { x = (Math.random() - .5) * 7; z = (Math.random() - .5) * 7; } while (Math.abs(x) < BX + .1 && z > BZ0 - .1 && z < BZ1 + .1);
+    cfSpawn(x, .002, z); const c = cf[(cfNext + CF - 1) % CF]; c.landed = true; c.r.set(-Math.PI / 2, 0, Math.random() * 6);
+  }
+}
+function updateConfetti(dt, t) {
+  for (let i = 0; i < CF; i++) {
+    const c = cf[i];
+    if (c.live && !c.landed) {
+      c.v.y = Math.max(c.v.y - 2.2 * dt, -.55); c.v.x *= .985; c.v.z *= .985;
+      c.p.x += (c.v.x + Math.sin(t * 2.2 + c.ph) * .12) * dt; c.p.y += c.v.y * dt; c.p.z += (c.v.z + Math.cos(t * 1.7 + c.ph) * .08) * dt;
+      c.r.x += c.s.x * dt; c.r.y += c.s.y * dt; c.r.z += c.s.z * dt;
+      const gy = groundY(c.p.x, c.p.z);
+      if (c.p.y <= gy) { c.p.y = gy + Math.random() * .002; c.landed = true; c.r.set(-Math.PI / 2 + (Math.random() - .5) * .3, (Math.random() - .5) * .3, c.r.z); }
+    }
+    tmpQ.setFromEuler(c.r); tmpM.compose(c.p, tmpQ, c.live ? ONE : new THREE.Vector3(0, 0, 0));
+    cfMesh.setMatrixAt(i, tmpM);
+  }
+  cfMesh.instanceMatrix.needsUpdate = true;
+}
+function unsettleCardConfetti() { // when the cover lifts, anything resting on it slides off
+  for (const c of cf) if (c.landed && Math.abs(c.p.x) < BX && c.p.z > BZ0 && c.p.z < BZ1) { c.landed = false; c.v.set((Math.random() - .5) * .6, .3, (Math.random() - .5) * .6); }
+}
+
+/* ---------------- post-processing ---------------- */
+const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: renderer.capabilities.isWebGL2 ? 4 : 0 });
+const composer = new EffectComposer(renderer, rt);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .45, 1.9);
+composer.addPass(bloom);
+const vignette = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uAmt: { value: .55 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: 'uniform sampler2D tDiffuse; uniform float uAmt; varying vec2 vUv; void main(){ vec4 c=texture2D(tDiffuse,vUv); vec2 d=vUv-.5; float v=1.-dot(d,d)*uAmt*2.2; gl_FragColor=vec4(c.rgb*clamp(v,0.,1.),c.a); }',
+});
+composer.addPass(vignette);
+composer.addPass(new OutputPass());
+
+/* ---------------- camera framing ---------------- */
+const VIEWS = {
+  closed: { target: new THREE.Vector3(0, .05, -.1), dir: new THREE.Vector3(.08, 1, .62).normalize(), half: [2.0, 1.7] },
+  open: { target: new THREE.Vector3(0, .8, .7), dir: new THREE.Vector3(0, .4, 1).normalize(), half: [1.62, 2.35] },
+};
+function fitDist(halfW, halfH) {
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  return Math.max(halfH / t, halfW / (t * camera.aspect));
+}
+const camPos = new THREE.Vector3(), camTgt = new THREE.Vector3();
+function viewAt(k, out, tgt) {
+  const a = VIEWS.closed, b = VIEWS.open;
+  const pa = a.target.clone().addScaledVector(a.dir, fitDist(...a.half));
+  const pb = b.target.clone().addScaledVector(b.dir, fitDist(...b.half));
+  tgt.lerpVectors(a.target, b.target, k);
+  out.lerpVectors(pa, pb, k);
+  out.y += Math.sin(k * Math.PI) * .9; // swoop
+}
+
+/* ---------------- state & timeline ---------------- */
+const music = new MusicBox();
+let state = 'closed';   // closed | opening | closing
+let tOpen = 0;          // timeline clock (seconds since tap)
+let closeFrom = 0, closeT = 0;
+let midnightDone = false, uiShown = false, nextLaunch = 0;
+const MIDNIGHT = 7.0;
+const pointer = new THREE.Vector2(), pointerS = new THREE.Vector2();
+
+function layerPose(i, t) {
+  const L = LAYERS[i], start = .25 + (NL - 1 - i) * .17;
+  const pr = easeBack(win(t, start, 1.5)), pm = easeIO(win(t, start, 1.4));
+  L.pivot.rotation.x = -Math.PI / 2 * (1 - pr);
+  L.pivot.position.set(0, lerp(L.yClosed, BASE_T + .001, pm), lerp(L.zClosed, L.zOpen, pm));
+}
+function clockAt(t) {
+  // 11:59:55 → 12:00:00 at MIDNIGHT, then real ticking
+  let sec;
+  if (t < 3.8) sec = 55;
+  else if (t < MIDNIGHT) { const k = (t - 3) / .8, n = Math.floor(k); sec = 54 + n + easeBack(clamp01((k - n) / .18)); }
+  else sec = 59 + Math.floor(t - MIDNIGHT) + easeBack(clamp01(((t - MIDNIGHT) % 1) / .18));
+  const total = 11 * 3600 + 59 * 60 + sec;
+  hands.s.rotation.z = -(sec / 60) * Math.PI * 2;
+  hands.m.rotation.z = -((total / 60) % 60) / 60 * Math.PI * 2;
+  hands.h.rotation.z = -((total / 3600) % 12) / 12 * Math.PI * 2;
+}
+function noteAt(t) {
+  const s = easeIO(win(t, 8.2, 1.1)), u = easeBack(win(t, 9.3, 1.2));
+  note.position.set(0, .0015, lerp(NOTE_Z0, NOTE_Z1, s));
+  notePanelB.rotation.x = -Math.PI * (1 - u);
+  noteAmt = u;
+}
+const countdown = $('countdown');
+let lastCount = null;
+function showCount(v, big = false) {
+  if (v === lastCount) return; lastCount = v;
+  countdown.textContent = v; countdown.classList.toggle('big', big);
+  countdown.classList.remove('pop'); void countdown.offsetWidth; if (v) countdown.classList.add('pop');
+}
+function applyTimeline(t) {
+  for (let i = 0; i < NL; i++) layerPose(i, t);
+  openAmt = easeIO(win(t, .2, 2.0));
+  viewAt(easeIO(win(t, 0, 2.9)), camPos, camTgt);
+  clockAt(t);
+  noteAt(t);
+  stageLight.intensity = lerp(0, 7, easeIO(win(t, .8, 2)));
+  glow.intensity = lerp(0, .6, win(t, 1, 2));
+}
+
+function openCard() {
+  if (state !== 'closed') return;
+  state = 'opening'; tOpen = 0; midnightDone = false; uiShown = false; lastCount = null;
+  $('openBtn').hidden = true; $('after').hidden = true; $('tapHint').hidden = true;
+  unsettleCardConfetti();
+  if (navigator.vibrate) navigator.vibrate(20);
+}
+$('openBtn').addEventListener('click', openCard);
+$('encore').addEventListener('click', () => {
+  if (state !== 'opening') return;
+  state = 'closing'; closeFrom = Math.min(tOpen, 10.6); closeT = 0;
+  $('after').hidden = true; $('tapHint').hidden = true; showCount('');
+  unsettleCardConfetti();
+});
+canvas.addEventListener('click', () => {
+  if (state === 'closed') return openCard();
+  if (midnightDone && state === 'opening') { launchRandom(); for (let i = 0; i < 20; i++) cfSpawn((Math.random() - .5) * 3, 2.6 + Math.random(), (Math.random() - .3) * 2.5); }
+});
+canvas.addEventListener('pointermove', e => {
+  pointer.set(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1);
+});
+const soundBtn = $('sound');
+soundBtn.addEventListener('click', () => {
+  const on = soundBtn.getAttribute('aria-pressed') !== 'true';
+  soundBtn.setAttribute('aria-pressed', on); soundBtn.setAttribute('aria-label', on ? 'ปิดเพลง' : 'เปิดเพลง');
+  on ? music.start() : music.stop();
+});
+
+/* ---------------- loop ---------------- */
+let visible = true;
+new IntersectionObserver(es => { visible = es[0].isIntersecting; }, { threshold: .02 }).observe($('stage'));
+document.addEventListener('visibilitychange', () => { if (document.hidden) music.on && music.ctx.suspend(); else music.on && music.ctx.resume(); });
+
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false); composer.setSize(w, h);
+  bloom.resolution.set(w / 2, h / 2);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  fwMat.uniforms.uScale.value = h * DPR / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  const d = fitDist(...VIEWS.open.half); scene.fog.near = d + 3; scene.fog.far = d + 16;
+}
+addEventListener('resize', resize);
+
+const clock = new THREE.Timer();
+let ambientAcc = 0, time = 0;
+function frame() {
+  requestAnimationFrame(frame);
+  clock.update(); if (!visible) return;
+  const dt = Math.min(clock.getDelta(), 1 / 20); time += dt;
+
+  if (state === 'opening') tOpen += dt;
+  if (state === 'closing') {
+    closeT += dt; const k = easeIO(clamp01(closeT / 1.8));
+    applyTimeline(closeFrom * (1 - k));
+    if (k >= 1) { state = 'closed'; tOpen = 0; setTimeout(openCard, 350); }
+  } else applyTimeline(state === 'opening' ? tOpen : 0);
+
+  if (state === 'opening') {
+    if (tOpen > 3 && tOpen < MIDNIGHT) showCount(String(5 - Math.floor((tOpen - 3) / .8)));
+    if (tOpen >= MIDNIGHT && !midnightDone) {
+      midnightDone = true; showCount('Happy New Year!', true); music.chime(3);
+      for (const x of [-.7, 0, .7]) burst(x, .2 + Math.random() * .25);
+      if (!reduceMotion) for (let i = 0; i < (mobile ? 160 : 240); i++) {
+        const a = Math.random() * Math.PI * 2, s = .4 + Math.random() * 1.3;
+        cfSpawn((Math.random() - .5) * .6, 2.4, .6, Math.cos(a) * s, 1.2 + Math.random() * 1.4, Math.sin(a) * s + .4);
+      }
+      nextLaunch = tOpen + .7;
+    }
+    if (midnightDone && tOpen > nextLaunch && !reduceMotion) { launchRandom(); nextLaunch = tOpen + .6 + Math.random() * 1.1; }
+    if (tOpen > 10.6 && !uiShown) {
+      uiShown = true; $('after').hidden = false; $('after').classList.add('fade-in');
+      $('tapHint').hidden = false; $('tapHint').classList.add('fade-in');
+    }
+  }
+
+  // ambient confetti drift
+  const rate = reduceMotion ? 0 : (midnightDone ? 10 : 4);
+  ambientAcc += dt * rate;
+  while (ambientAcc > 1) { ambientAcc--; cfSpawn((Math.random() - .5) * 6, 4 + Math.random() * 1.5, (Math.random() - .5) * 5 + .4, 0, -.3, 0); }
+  updateConfetti(dt, time);
+  updateFireworks(dt);
+
+  // marquee bulbs: chasing lights, all flash at midnight
+  const flash = midnightDone ? Math.max(0, 1 - (tOpen - MIDNIGHT) / 1.5) : 0;
+  const col = new THREE.Color();
+  for (let i = 0; i < bulbPos.length; i++) {
+    const chase = (Math.sin(time * 5 - i * .9) + 1) / 2;
+    const k = 1.6 + chase * 3.2 + flash * 6;
+    bulbs.setColorAt(i, col.setRGB(1 * k, .78 * k, .45 * k));
+  }
+  bulbs.instanceColor.needsUpdate = true;
+
+  // paper breathes a little once open; camera follows the finger a touch
+  if (state === 'opening' && tOpen > 2.6) LAYERS.forEach((L, i) => { L.pivot.rotation.x += Math.sin(time * 1.3 + i) * .006; });
+  pointerS.lerp(pointer, .05);
+  camera.position.copy(camPos).add(new THREE.Vector3(pointerS.x * .35 + Math.sin(time * .35) * .08, -pointerS.y * .2 + Math.sin(time * .5) * .05, 0));
+  camera.lookAt(camTgt);
+
+  composer.render();
+}
+
+/* ---------------- boot ---------------- */
+function boot() {
+  resize(); scatterConfetti(); applyTimeline(0); camera.position.copy(camPos); camera.lookAt(camTgt);
+  frame();
+  setTimeout(() => $('loading').classList.add('gone'), 300);
+  const at = new URLSearchParams(location.search).get('at'); // preview helper: ?at=8 jumps into the timeline
+  if (at !== null) { openCard(); tOpen = +at; if (tOpen > MIDNIGHT) { midnightDone = false; tOpen = Math.max(tOpen, MIDNIGHT); } }
+}
+boot();

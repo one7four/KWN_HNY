@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Happy New Year 2027 · Kiatwattana Nakhon Sawan</title>
+<meta name="description" content="การ์ดปีใหม่ 2570 จากร้าน Kiatwattana นครสวรรค์ แตะเพื่อเปิดการ์ด">
+<meta property="og:title" content="Happy New Year 2027 · Kiatwattana">
+<meta property="og:description" content="แตะเพื่อเปิดการ์ดปีใหม่จากร้าน Kiatwattana นครสวรรค์">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#140c10">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Limelight&family=Chonburi&family=Josefin+Sans:wght@400;600&family=Sarabun:wght@400;600;700&display=swap">
+</head>
+<body>
+<section class="stage" id="stage">
+  <canvas id="gl" aria-label="การ์ดปีใหม่แบบป๊อปอัพ รูปโรงละครบนโต๊ะไม้"></canvas>
+
+  <div class="loading" id="loading">
+    <div>
+      <h1>A card for you</h1>
+      <p>กำลังจัดเวที</p>
+      <span><i></i><i></i><i></i></span>
+    </div>
+  </div>
+
+  <div class="countdown" id="countdown" aria-live="polite"></div>
+
+  <button class="sound" id="sound" aria-pressed="false" aria-label="เปิดเพลง">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+    <span class="off-slash"></span>
+  </button>
+
+  <div class="dock" id="dock">
+    <button class="cta" id="openBtn">แตะเพื่อเปิดการ์ด</button>
+    <div class="after" id="after" hidden>
+      <button class="sec" id="encore">✦ Encore</button>
+      <a class="sec" href="#info">วันหยุด &amp; ติดต่อร้าน ↓</a>
+    </div>
+  </div>
+  <p class="tap-hint" id="tapHint" hidden>แตะที่เวทีเพื่อจุดพลุ</p>
+</section>
+
+<main id="info">
+  <section class="card" style="--r:-1deg">
+    <h2>สวัสดีปีใหม่ 2570</h2>
+    <span class="en">HAPPY NEW YEAR 2027</span>
+    <p id="wish"></p>
+    <p class="sign" id="signoff"></p>
+  </section>
+
+  <section class="card" style="--r:.8deg">
+    <h2>วันหยุดช่วงปีใหม่</h2>
+    <span class="en">HOLIDAY SCHEDULE</span>
+    <ul class="sched" id="sched"></ul>
+    <p class="note" id="schedNote"></p>
+  </section>
+
+  <section class="card" style="--r:-.5deg">
+    <h2>ติดต่อร้าน</h2>
+    <span class="en">VISIT US</span>
+    <ul class="info" id="infoList"></ul>
+    <div class="btns">
+      <a class="btn line" id="lineBtn" target="_blank" rel="noopener">
+        <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 2.5C6.5 2.5 2 6.1 2 10.6c0 4 3.6 7.4 8.4 8 .3.1.8.2.9.5.1.3.1.7 0 1l-.1.9c0 .3-.2 1 .9.5 1.1-.5 5.9-3.5 8-6 1.5-1.6 2-3.2 2-4.9 0-4.5-4.5-8.1-10.1-8.1z"/></svg>
+        เพิ่มเพื่อน LINE ร้าน
+      </a>
+      <a class="btn red" id="callBtn">โทรหาร้าน</a>
+      <a class="btn ghost" id="mapBtn" target="_blank" rel="noopener">เปิดแผนที่ร้าน</a>
+    </div>
+  </section>
+</main>
+<footer>© 2570 Kiatwattana · Nakhon Sawan</footer>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
