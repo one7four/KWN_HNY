@@ -97,12 +97,12 @@ function writeLetter() {
     if (i >= spans.length) { pen.remove(); setTimeout(() => { done = true; $('skipHint').hidden = true; letter.classList.remove('writing'); requestAnimationFrame(() => requestAnimationFrame(() => sign.classList.add('on'))); }, 500); setTimeout(() => $('seal').classList.add('on'), 1400); return; }
     const sp = spans[i++]; sp.classList.add('on'); sp.closest('p').classList.add('started'); sp.after(pen);
     const ch = sp.textContent, next = spans[i];
-    let wait = 42 + Math.random() * 38;
-    if (ch === ' ') wait = 260 + Math.random() * 160;
-    if (next && next.closest('p') !== sp.closest('p')) wait = 900;
+    let wait = 28 + Math.random() * 25;
+    if (ch === ' ') wait = 175 + Math.random() * 105;
+    if (next && next.closest('p') !== sp.closest('p')) wait = 600;
     timer = setTimeout(step, wait);
   };
-  timer = setTimeout(step, 600);
+  timer = setTimeout(step, 400);
 }
 fillInfo();
 document.fonts.ready.then(() => document.querySelectorAll('.ink .ph.keep').forEach(ph => {
@@ -584,9 +584,15 @@ addEventListener('resize', resize);
 const clock = new THREE.Timer();
 let ambientAcc = 0, time = 0;
 // if the visitor just sits on the finished card, a faint pulsing "scroll down" hint appears
-let scrollHintTimer = 0, scrolledDown = false;
-function showScrollHint() { if (scrolledDown || scrollY > 40) return; $('tapHint').hidden = true; $('scrollHint').hidden = false; }
-addEventListener('scroll', () => { if (scrollY > 40 && !scrolledDown) { scrolledDown = true; $('scrollHint').hidden = true; } }, { passive: true });
+// and the page glides down a little on its own so the paper below peeks in
+let scrollHintTimer = 0, scrolledDown = false, hintBase = 0;
+function showScrollHint() {
+  if (scrolledDown || scrollY > 40) return;
+  $('tapHint').hidden = true; $('scrollHint').hidden = false;
+  hintBase = Math.round(innerHeight * .16);
+  if (!reduceMotion) scrollTo({ top: hintBase, behavior: 'smooth' });
+}
+addEventListener('scroll', () => { if (!scrolledDown && scrollY > hintBase + 60) { scrolledDown = true; $('scrollHint').hidden = true; } }, { passive: true });
 let fpsT = 0, fpsN = 0, fpsChecks = 0, fpsFrame = 0;
 function frame() {
   requestAnimationFrame(frame);
@@ -622,7 +628,7 @@ function frame() {
     if (tOpen > TL.ui && !uiShown) {
       uiShown = true; $('after').hidden = false; $('after').classList.add('fade-in');
       $('tapHint').hidden = false; $('tapHint').classList.add('fade-in');
-      clearTimeout(scrollHintTimer); scrollHintTimer = setTimeout(showScrollHint, 4500);
+      clearTimeout(scrollHintTimer); scrollHintTimer = setTimeout(showScrollHint, 2500);
     }
   }
 
