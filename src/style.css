@@ -89,7 +89,13 @@ main{margin-top:-10px;--perf:radial-gradient(circle at 10px 0,transparent 6px,#0
 .letter:not(.writing) .skip{display:none}
 
 /* divider between the parts: a hairline with a small red diamond */
-.notice{margin-top:40px;padding-top:40px;border-top:1px solid var(--rule)}
+.notice{position:relative;margin-top:40px;padding-top:40px;border-top:1px solid var(--rule)}
+.popper{position:absolute;right:-6px;top:22px;width:56px;height:56px;padding:4px;z-index:2}
+.popper svg{width:100%;height:100%;overflow:visible}
+.popper .cone{transform-origin:44px 44px}
+.popper .tab,.popper .str{transform-origin:44px 44px}
+.popper:focus-visible{outline:2px solid var(--red);border-radius:8px}
+.bit{position:absolute;pointer-events:none;border-radius:1px;z-index:3}
 .contact{margin-top:48px}
 
 /* 2. holiday list (dot leaders, like a theatre programme) */

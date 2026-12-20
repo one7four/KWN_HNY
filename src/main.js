@@ -87,9 +87,41 @@ function writeLetter() {
 }
 fillInfo();
 startDeco($('bg2d'));
+// party popper on the holiday notice: the string is pulled, it snaps, a little confetti bursts out.
+// Plays once when the notice scrolls in, and again whenever it is tapped.
+function popPopper() {
+  const btn = $('popper'), notice = $('notice');
+  if (reduceMotion || btn.dataset.busy) return;
+  btn.dataset.busy = 1; setTimeout(() => delete btn.dataset.busy, 1300);
+  const tab = btn.querySelector('.tab'), str = btn.querySelector('.str'), cone = btn.querySelector('.cone');
+  const pull = [{ transform: 'none' }, { transform: 'translate(5px,6px)', offset: .8 }, { transform: 'none' }];
+  tab.animate(pull, { duration: 420, easing: 'ease-in' });
+  str.animate([{ transform: 'none' }, { transform: 'scale(1.25)', offset: .8 }, { transform: 'none' }], { duration: 420, easing: 'ease-in' });
+  cone.animate([{ transform: 'none' }, { transform: 'rotate(-4deg)', offset: .8 }, { transform: 'rotate(9deg) scale(1.08)', offset: .88 }, { transform: 'none' }], { duration: 900, easing: 'ease-out' });
+  setTimeout(() => {
+    window.__popSound?.();
+    const b = btn.getBoundingClientRect(), n = notice.getBoundingClientRect();
+    const ox = b.left - n.left + b.width * 22 / 64, oy = b.top - n.top + b.height * 20 / 64;
+    const cols = ['#c92127', '#e9c46a', '#8f141a', '#d9a441'];
+    for (let i = 0; i < 30; i++) {
+      const p = document.createElement('i'); p.className = 'bit';
+      p.style.cssText = `left:${ox}px;top:${oy}px;background:${cols[i % 4]};width:${5 + Math.random() * 5}px;height:${3 + Math.random() * 3}px`;
+      notice.append(p);
+      const a = (-145 + (Math.random() - .5) * 80) * Math.PI / 180, v = 50 + Math.random() * 90;
+      const dx = Math.cos(a) * v, dy = Math.sin(a) * v, r = (Math.random() - .5) * 720;
+      p.animate([
+        { transform: 'translate(0,0) rotate(0)', opacity: 1 },
+        { transform: `translate(${dx}px,${dy}px) rotate(${r / 2}deg)`, opacity: 1, offset: .35 },
+        { transform: `translate(${dx * 1.25}px,${dy + 70}px) rotate(${r}deg)`, opacity: 0 },
+      ], { duration: 1100 + Math.random() * 500, easing: 'cubic-bezier(.15,.7,.35,1)' }).onfinish = () => p.remove();
+    }
+  }, 340);
+}
+$('popper').addEventListener('click', popPopper);
+
 // the letter starts typing when it is on screen; the holiday rows appear once, in order
 {
-  const go = el => { el.classList.add('in'); if (el.id === 'letter') writeLetter(); };
+  const go = el => { el.classList.add('in'); if (el.id === 'letter') writeLetter(); if (el.id === 'notice') setTimeout(popPopper, 650); };
   const els = [$('letter'), $('notice')];
   if (reduceMotion || !('IntersectionObserver' in window)) els.forEach(go);
   else {
@@ -111,7 +143,7 @@ try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 } catch (e) {
   document.body.classList.add('flat');
-  $('stage').innerHTML = '<div class="flatmsg"><h1>Happy New Year 2027</h1><p>สวัสดีปีใหม่ 2570<br>จากร้าน Kiatwattana นครสวรรค์</p></div>';
+  $('stage').innerHTML = '<div class="flatmsg"><h1>Happy New Year 2027</h1><p>สวัสดีปีใหม่ 2570<br>จากร้านเกียรติวัฒนา นครสวรรค์</p></div>';
   throw e;
 }
 const mobile = Math.min(innerWidth, innerHeight) < 600;
@@ -408,6 +440,7 @@ function viewAt(k, k2, out, tgt) {
 
 /* ---------------- state & timeline ---------------- */
 const music = new MusicBox();
+window.__popSound = () => music.pop();
 let state = 'closed';   // closed | opening | closing
 let tOpen = 0;          // timeline clock (seconds since tap)
 let closeFrom = 0, closeT = 0;
@@ -418,7 +451,9 @@ const pointer = new THREE.Vector2(), pointerS = new THREE.Vector2();
 
 function layerPose(i, t) {
   const L = LAYERS[i], start = TL.layer0 + (NL - 1 - i) * TL.layerGap;
-  const pr = easeBack(win(t, start, TL.layerDur)), pm = easeIO(win(t, start, TL.layerDur * .9));
+  // standing up is staggered (front first), but every layer slides back on the SAME curve:
+  // if the sky slid later than the clock it would pass in front of it and hide it mid-way
+  const pr = easeBack(win(t, start, TL.layerDur)), pm = easeIO(win(t, TL.layer0, TL.layerDur * .9 + (NL - 1) * TL.layerGap));
   L.pivot.rotation.x = -Math.PI / 2 * (1 - pr);
   L.pivot.position.set(0, lerp(L.yClosed, BASE_T + .001, pm), lerp(L.zClosed, L.zOpen, pm));
 }
