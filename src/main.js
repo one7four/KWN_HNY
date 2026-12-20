@@ -590,7 +590,21 @@ function showScrollHint() {
   if (scrolledDown || scrollY > 40) return;
   $('tapHint').hidden = true; $('scrollHint').hidden = false;
   hintBase = Math.round(innerHeight * .16);
-  if (!reduceMotion) scrollTo({ top: hintBase, behavior: 'smooth' });
+  if (!reduceMotion) glideTo(hintBase, 2600);
+}
+// slow, eased glide (the browser's 'smooth' scroll is too quick); any touch or wheel stops it
+function glideTo(y, ms) {
+  const y0 = scrollY, t0 = performance.now(); let stop = false;
+  const cancel = () => { stop = true; };
+  for (const ev of ['touchstart', 'wheel', 'keydown']) addEventListener(ev, cancel, { once: true, passive: true });
+  const html = document.documentElement, prev = html.style.scrollBehavior; html.style.scrollBehavior = 'auto';
+  const step = now => {
+    const k = Math.min(1, (now - t0) / ms);
+    if (stop) { html.style.scrollBehavior = prev; return; }
+    scrollTo(0, y0 + (y - y0) * easeIO(k));
+    if (k < 1) requestAnimationFrame(step); else html.style.scrollBehavior = prev;
+  };
+  requestAnimationFrame(step);
 }
 addEventListener('scroll', () => { if (!scrolledDown && scrollY > hintBase + 60) { scrolledDown = true; $('scrollHint').hidden = true; } }, { passive: true });
 let fpsT = 0, fpsN = 0, fpsChecks = 0, fpsFrame = 0;
