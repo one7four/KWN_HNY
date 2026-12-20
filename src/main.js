@@ -23,7 +23,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ---------------- info section (HTML) ---------------- */
 const isTodo = v => typeof v === 'string' && v.startsWith('[');
-const clean = v => (isTodo(v) ? v.replace(/^\[|\]$/g, '') : v);
+const clean = v => (isTodo(v) ? v.replace(/[\[\]]/g, '') : v);
 function setText(el, v) { el.textContent = clean(v); if (isTodo(v)) el.classList.add('todo'); }
 function fillInfo() {
   $('letterTo').textContent = SHOP.letterTo;
@@ -31,65 +31,69 @@ function fillInfo() {
   // letter: every grapheme gets its own span so the layout is fixed before the "writing" starts
   const seg = window.Intl?.Segmenter ? new Intl.Segmenter('th', { granularity: 'grapheme' }) : null;
   const split = t => (seg ? [...seg.segment(t)].map(x => x.segment) : [...t]);
+  // Thai has no spaces between words, so the browser may break inside a phrase (ความ|สุข).
+  // Short phrases between spaces are kept on one line; lines then break only at the spaces.
+  const g = t => { const sp = document.createElement('span'); sp.className = 'g'; sp.textContent = t; return sp; };
   for (const para of SHOP.letter) {
     const p = document.createElement('p');
-    for (const g of split(para)) { const sp = document.createElement('span'); sp.className = 'g'; sp.textContent = g; p.append(sp); }
+    para.split(' ').forEach((phrase, i) => {
+      if (i) p.append(g(' '));
+      const ph = document.createElement('span'); ph.className = 'ph'; if (split(phrase).length <= 24) ph.classList.add('keep');
+      for (const c of split(phrase)) ph.append(g(c));
+      p.append(ph);
+    });
     $('letterText').append(p);
   }
   $('apology').textContent = SHOP.apology;
   for (const h of SHOP.holidays) {
-    const li = document.createElement('li');
-    const d = document.createElement('span'); d.className = 'd'; setText(d, h.day);
-    const t = document.createElement('span'); t.className = 'tag ' + h.status; t.textContent = h.label;
-    li.append(d, t); $('sched').append(li);
+    const li = document.createElement('li'); li.className = h.status;
+    const [wd, ...rest] = h.day.split(' ');
+    li.innerHTML = '<span class="wd"></span><span class="dt"></span><span class="lead" aria-hidden="true"></span><span class="st"></span>';
+    li.querySelector('.wd').textContent = wd; li.querySelector('.dt').textContent = rest.join(' ');
+    li.querySelector('.st').textContent = h.label; $('sched').append(li);
   }
   setText($('schedNote'), SHOP.holidayNote);
-  for (const [k, v] of [['ที่อยู่', SHOP.address], ['เวลาเปิด', SHOP.hours], ['โทร', SHOP.phone]]) {
-    const li = document.createElement('li');
-    li.innerHTML = `<span class="k">${k}</span><span class="v"></span>`;
-    setText(li.querySelector('.v'), v); $('infoList').append(li);
-  }
+  setText($('addr'), SHOP.address);
+  $('hours').innerHTML = '<span></span> <span class="sep" aria-hidden="true">|</span> โทร <span></span>';
+  const hs = $('hours').querySelectorAll('span:not(.sep)'); setText(hs[0], SHOP.hours); setText(hs[1], SHOP.phone);
   const link = (el, url) => { el.href = clean(url); if (isTodo(url)) el.classList.add('todo'); };
   link($('lineBtn'), SHOP.lineUrl); link($('mapBtn'), SHOP.mapUrl);
   link($('callBtn'), 'tel:' + clean(SHOP.phone).replace(/[^0-9+]/g, ''));
   if (isTodo(SHOP.phone)) $('callBtn').classList.add('todo');
 }
 
-// handwriting rhythm: steady strokes, short breath at spaces, longer pause between paragraphs
+// typing rhythm: steady keys, short breath at spaces, longer pause between paragraphs
 function writeLetter() {
   const letter = $('letter'), spans = [...letter.querySelectorAll('.ink .g')], sign = $('signoff');
   const pen = document.createElement('span'); pen.className = 'pen'; pen.setAttribute('aria-hidden', 'true');
   let i = 0, timer = 0, done = false;
   const finish = () => {
     if (done) return; done = true; clearTimeout(timer);
-    spans.forEach(sp => sp.classList.add('on')); pen.remove(); sign.classList.add('on'); $('skipHint').hidden = true;
+    spans.forEach(sp => sp.classList.add('on')); pen.remove(); sign.classList.add('on'); $('seal').classList.add('on'); $('skipHint').hidden = true; letter.classList.remove('writing');
   };
   if (reduceMotion) return finish();
   letter.classList.add('writing');
   letter.addEventListener('click', finish);
   const step = () => {
-    if (i >= spans.length) { pen.remove(); setTimeout(() => { sign.classList.add('on'); $('skipHint').hidden = true; done = true; }, 500); return; }
-    const sp = spans[i++]; sp.classList.add('on'); sp.after(pen);
+    if (i >= spans.length) { pen.remove(); setTimeout(() => { done = true; $('skipHint').hidden = true; letter.classList.remove('writing'); requestAnimationFrame(() => requestAnimationFrame(() => sign.classList.add('on'))); }, 500); setTimeout(() => $('seal').classList.add('on'), 1400); return; }
+    const sp = spans[i++]; sp.classList.add('on'); sp.closest('p').classList.add('started'); sp.after(pen);
     const ch = sp.textContent, next = spans[i];
     let wait = 42 + Math.random() * 38;
     if (ch === ' ') wait = 260 + Math.random() * 160;
-    if (next && next.parentElement !== sp.parentElement) wait = 900;
+    if (next && next.closest('p') !== sp.closest('p')) wait = 900;
     timer = setTimeout(step, wait);
   };
   timer = setTimeout(step, 600);
 }
 fillInfo();
 startDeco($('bg2d'));
-// entrance animations for the info cards: play once when a card is 15% on screen
+// the letter starts typing when it is on screen; the holiday rows appear once, in order
 {
-  const els = document.querySelectorAll('.rv');
-  if (reduceMotion || !('IntersectionObserver' in window)) { els.forEach(e => e.classList.add('in')); writeLetter(); }
+  const go = el => { el.classList.add('in'); if (el.id === 'letter') writeLetter(); };
+  const els = [$('letter'), $('notice')];
+  if (reduceMotion || !('IntersectionObserver' in window)) els.forEach(go);
   else {
-    const io = new IntersectionObserver(es => es.forEach(e => {
-      if (!e.isIntersecting) return;
-      e.target.classList.add('in'); io.unobserve(e.target);
-      if (e.target.id === 'letter') writeLetter();
-    }), { threshold: .3 });
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); go(e.target); } }), { threshold: .25 });
     els.forEach(e => io.observe(e));
   }
 }
@@ -457,7 +461,7 @@ function openCard() {
   state = 'opening'; tOpen = 0; midnightDone = false; uiShown = false; lastCount = null;
   $('openBtn').hidden = true; $('after').hidden = true; $('tapHint').hidden = true;
   unsettleCardConfetti();
-  if (navigator.vibrate) navigator.vibrate(20);
+  if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate(20);
 }
 $('openBtn').addEventListener('click', openCard);
 $('encore').addEventListener('click', () => {
