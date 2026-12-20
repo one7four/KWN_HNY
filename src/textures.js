@@ -124,7 +124,7 @@ export function drawSky(ctx, mode) {
 }
 
 /* ============ 2. CLOCK TOWER ============ */
-export const CLOCK = { cx: PX / 2, cy: PH * .47, r: 98 };
+export const CLOCK = { cx: PX / 2, cy: PH * .49, r: 96 };
 export function drawClock(ctx, mode) {
   const { c, gold, mask } = pal(ctx, mode), { cx, cy, r } = CLOCK, H = PH;
   // tower body (deco stepped)
@@ -232,7 +232,7 @@ export function drawCurtains(ctx, mode) {
   drape(WIN.x0 - 70, WIN.x0 + 118, false);
   drape(WIN.x1 - 118, WIN.x1 + 70, true);
   // valance with scallops + fringe
-  const vy = WIN.top + 18, vh = 62, n = 9, x0 = WIN.x0 - 70, x1 = WIN.x1 + 70, sw = (x1 - x0) / n;
+  const vy = WIN.top + 8, vh = 50, n = 9, x0 = WIN.x0 - 70, x1 = WIN.x1 + 70, sw = (x1 - x0) / n;
   ctx.fillStyle = mask ? MASK_PAPER : '#b3191f';
   ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x1, 0); ctx.lineTo(x1, vy + vh * .6);
   for (let i = n - 1; i >= 0; i--) ctx.quadraticCurveTo(x0 + (i + .5) * sw, vy + vh * 1.35, x0 + i * sw, vy + vh * .6);

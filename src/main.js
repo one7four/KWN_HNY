@@ -1,4 +1,5 @@
 import './style.css';
+document.documentElement.classList.add('js');
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -27,16 +28,18 @@ function setText(el, v) { el.textContent = clean(v); if (isTodo(v)) el.classList
 function fillInfo() {
   setText($('wish'), SHOP.wish);
   $('signoff').innerHTML = SHOP.signoff.split('\n').map(s => s.replace(/[<>&]/g, '')).join('<br>');
-  for (const h of SHOP.holidays) {
+  SHOP.holidays.forEach((h, i) => {
     const li = document.createElement('li');
-    const d = document.createElement('span'); d.className = 'd'; setText(d, h.day);
-    const t = document.createElement('span'); t.className = 'tag ' + h.status; t.textContent = h.label;
-    li.append(d, t); $('sched').append(li);
-  }
+    li.className = 'day ' + h.status; li.style.setProperty('--i', i);
+    li.innerHTML = '<span class="wd"></span><span class="dn"></span><span class="mo">ม.ค.</span><span class="st"></span>';
+    li.querySelector('.wd').textContent = h.wd; li.querySelector('.dn').textContent = h.d;
+    li.querySelector('.st').textContent = h.status === 'open' ? 'เปิด' : 'หยุด';
+    $('cal').append(li);
+  });
   setText($('schedNote'), SHOP.holidayNote);
-  for (const [i, k, v] of [['📍', 'ที่อยู่', SHOP.address], ['🕗', 'เวลาเปิด', SHOP.hours], ['📞', 'โทร', SHOP.phone]]) {
+  for (const [k, v] of [['ที่อยู่', SHOP.address], ['เวลาเปิด', SHOP.hours], ['โทร', SHOP.phone]]) {
     const li = document.createElement('li');
-    li.innerHTML = `<span>${i}</span><span><span class="k">${k}</span><span class="v"></span></span>`;
+    li.innerHTML = `<span class="k">${k}</span><span class="v"></span>`;
     setText(li.querySelector('.v'), v); $('infoList').append(li);
   }
   const link = (el, url) => { el.href = clean(url); if (isTodo(url)) el.classList.add('todo'); };
@@ -46,6 +49,15 @@ function fillInfo() {
 }
 fillInfo();
 startDeco($('bg2d'));
+// entrance animations for the info cards: play once when a card is 15% on screen
+{
+  const els = document.querySelectorAll('.rv');
+  if (reduceMotion || !('IntersectionObserver' in window)) els.forEach(e => e.classList.add('in'));
+  else {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .15 });
+    els.forEach(e => io.observe(e));
+  }
+}
 
 // draw paper art only after the fonts are in (Thai + deco fonts)
 await Promise.race([
@@ -338,19 +350,20 @@ composer.addPass(new OutputPass());
 /* ---------------- camera framing ---------------- */
 const VIEWS = {
   closed: { target: new THREE.Vector3(0, .05, -.1), dir: new THREE.Vector3(.08, 1, .62).normalize(), half: [2.0, 1.7] },
-  open: { target: new THREE.Vector3(0, 1.25, .7), dir: new THREE.Vector3(0, .36, 1).normalize(), half: [1.62, 3.1] },
+  open: { target: new THREE.Vector3(0, 1.35, .5), dir: new THREE.Vector3(0, .14, 1).normalize(), half: [1.62, 3.1] },
+  note: { target: new THREE.Vector3(0, 1.1, .8), dir: new THREE.Vector3(0, .3, 1).normalize(), half: [1.62, 3.1] },
 };
 function fitDist(halfW, halfH) {
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   return Math.max(halfH / t, halfW / (t * camera.aspect));
 }
 const camPos = new THREE.Vector3(), camTgt = new THREE.Vector3();
-function viewAt(k, out, tgt) {
-  const a = VIEWS.closed, b = VIEWS.open;
-  const pa = a.target.clone().addScaledVector(a.dir, fitDist(...a.half));
-  const pb = b.target.clone().addScaledVector(b.dir, fitDist(...b.half));
-  tgt.lerpVectors(a.target, b.target, k);
-  out.lerpVectors(pa, pb, k);
+const camOf = v => v.target.clone().addScaledVector(v.dir, fitDist(...v.half));
+function viewAt(k, k2, out, tgt) {
+  // closed → frontal stage view (so the whole clock face shows) → a little higher to read the note
+  const a = VIEWS.closed, b = VIEWS.open, c = VIEWS.note;
+  tgt.lerpVectors(a.target, b.target, k).lerp(c.target, k2);
+  out.lerpVectors(camOf(a), camOf(b), k).lerp(camOf(c), k2);
   out.y += Math.sin(k * Math.PI) * .9; // swoop
 }
 
@@ -397,7 +410,7 @@ function showCount(v, big = false) {
 function applyTimeline(t) {
   for (let i = 0; i < NL; i++) layerPose(i, t);
   openAmt = easeIO(win(t, .4, 2.6));
-  viewAt(easeIO(win(t, 0, TL.cam)), camPos, camTgt);
+  viewAt(easeIO(win(t, 0, TL.cam)), easeIO(win(t, TL.slide[0], TL.unfold[0] + TL.unfold[1] - TL.slide[0])), camPos, camTgt);
   clockAt(t);
   noteAt(t);
   stageLight.intensity = lerp(0, 7, easeIO(win(t, 1.2, 3)));

@@ -45,35 +45,40 @@
 
 <main id="info">
   <canvas id="bg2d" aria-hidden="true"></canvas>
-  <section class="card" style="--r:-1deg">
-    <svg class="ico glasses" viewBox="0 0 64 48" aria-hidden="true"><g class="gl l"><path d="M14 6h14l-3 16q-4 4-8 0z" fill="#f3d27c" stroke="#b98327" stroke-width="1.5"/><rect x="20" y="22" width="2" height="16" fill="#b98327"/><rect x="14" y="38" width="14" height="2.5" rx="1" fill="#b98327"/></g><g class="gl r"><path d="M36 6h14l-3 16q-4 4-8 0z" fill="#f3d27c" stroke="#b98327" stroke-width="1.5"/><rect x="42" y="22" width="2" height="16" fill="#b98327"/><rect x="36" y="38" width="14" height="2.5" rx="1" fill="#b98327"/></g><g class="bub"><circle cx="31" cy="8" r="1.6"/><circle cx="33" cy="6" r="1.2"/><circle cx="30" cy="4" r="1"/></g></svg><svg class="spark s1" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2z" fill="#e9c46a"/></svg><svg class="spark s2" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2z" fill="#e9c46a"/></svg>
-    <h2>สวัสดีปีใหม่ 2570</h2>
-    <span class="en">HAPPY NEW YEAR 2027</span>
-    <p id="wish"></p>
-    <p class="sign" id="signoff"></p>
-  </section>
 
-  <section class="card" style="--r:.8deg">
+  <section class="card hol rv" data-rv="pop" style="--r:-.6deg">
     <svg class="ico clock" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" fill="#f4e8cf" stroke="#c92127" stroke-width="3"/><circle cx="24" cy="24" r="16" fill="none" stroke="#d9a441" stroke-width="1"/><g fill="#8f141a"><rect x="23" y="7" width="2" height="4"/><rect x="23" y="37" width="2" height="4"/><rect x="7" y="23" width="4" height="2"/><rect x="37" y="23" width="4" height="2"/></g><rect class="hand h" x="22.8" y="13" width="2.4" height="12" rx="1" fill="#3c0a0d"/><rect class="hand m" x="23.3" y="9" width="1.4" height="16" rx=".7" fill="#c92127"/><circle cx="24" cy="24" r="2" fill="#d9a441"/></svg><svg class="spark s3" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2z" fill="#e9c46a"/></svg>
-    <h2>วันหยุดช่วงปีใหม่</h2>
-    <span class="en">HOLIDAY SCHEDULE</span>
-    <ul class="sched" id="sched"></ul>
+    <p class="kicker">วันหยุดปีใหม่</p>
+    <h2>ร้านหยุด 3 วัน<br>1–3 มกราคม</h2>
+    <p class="lead">กลับมาเปิดตามปกติ <b>วันจันทร์ที่ 4 ม.ค.</b></p>
+    <ol class="cal" id="cal"></ol>
     <p class="note" id="schedNote"></p>
   </section>
 
-  <section class="card" style="--r:-.5deg">
-    <svg class="ico burst" viewBox="0 0 48 48" aria-hidden="true"><g stroke="#d9a441" stroke-width="2.5" stroke-linecap="round"><line x1="24" y1="10" x2="24" y2="4"/><line x1="24" y1="38" x2="24" y2="44"/><line x1="10" y1="24" x2="4" y2="24"/><line x1="38" y1="24" x2="44" y2="24"/><line x1="14" y1="14" x2="10" y2="10"/><line x1="34" y1="34" x2="38" y2="38"/><line x1="34" y1="14" x2="38" y2="10"/><line x1="14" y1="34" x2="10" y2="38"/></g><circle cx="24" cy="24" r="4" fill="#c92127"/></svg><svg class="spark s1" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2z" fill="#e9c46a"/></svg><svg class="spark s4" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2z" fill="#e9c46a"/></svg>
-    <h2>ติดต่อร้าน</h2>
-    <span class="en">VISIT US</span>
-    <ul class="info" id="infoList"></ul>
-    <div class="btns">
-      <a class="btn line" id="lineBtn" target="_blank" rel="noopener">
-        <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 2.5C6.5 2.5 2 6.1 2 10.6c0 4 3.6 7.4 8.4 8 .3.1.8.2.9.5.1.3.1.7 0 1l-.1.9c0 .3-.2 1 .9.5 1.1-.5 5.9-3.5 8-6 1.5-1.6 2-3.2 2-4.9 0-4.5-4.5-8.1-10.1-8.1z"/></svg>
-        เพิ่มเพื่อน LINE ร้าน
-      </a>
+  <section class="card cta-card rv" data-rv="left" style="--r:.7deg">
+    <svg class="ico burst" viewBox="0 0 48 48" aria-hidden="true"><g stroke="#d9a441" stroke-width="2.5" stroke-linecap="round"><line x1="24" y1="10" x2="24" y2="4"/><line x1="24" y1="38" x2="24" y2="44"/><line x1="10" y1="24" x2="4" y2="24"/><line x1="38" y1="24" x2="44" y2="24"/><line x1="14" y1="14" x2="10" y2="10"/><line x1="34" y1="34" x2="38" y2="38"/><line x1="34" y1="14" x2="38" y2="10"/><line x1="14" y1="34" x2="10" y2="38"/></g><circle cx="24" cy="24" r="4" fill="#c92127"/></svg><svg class="spark s4" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2z" fill="#e9c46a"/></svg>
+    <h2>สั่งของ หรือถามราคา<br>ทัก LINE ร้านได้เลย</h2>
+    <a class="btn line" id="lineBtn" target="_blank" rel="noopener">
+      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 2.5C6.5 2.5 2 6.1 2 10.6c0 4 3.6 7.4 8.4 8 .3.1.8.2.9.5.1.3.1.7 0 1l-.1.9c0 .3-.2 1 .9.5 1.1-.5 5.9-3.5 8-6 1.5-1.6 2-3.2 2-4.9 0-4.5-4.5-8.1-10.1-8.1z"/></svg>
+      เพิ่มเพื่อน LINE ร้าน
+    </a>
+    <div class="row2">
       <a class="btn red" id="callBtn">โทรหาร้าน</a>
-      <a class="btn ghost" id="mapBtn" target="_blank" rel="noopener">เปิดแผนที่ร้าน</a>
+      <a class="btn ghost" id="mapBtn" target="_blank" rel="noopener">ดูแผนที่</a>
     </div>
+  </section>
+
+  <section class="card rv" data-rv="right" style="--r:-.4deg">
+    <h2 class="sm">ร้านอยู่ที่ไหน</h2>
+    <ul class="info" id="infoList"></ul>
+  </section>
+
+  <section class="card letter rv" data-rv="pop" style="--r:.5deg">
+    <svg class="ico glasses" viewBox="0 0 64 48" aria-hidden="true"><g class="gl l"><path d="M14 6h14l-3 16q-4 4-8 0z" fill="#f3d27c" stroke="#b98327" stroke-width="1.5"/><rect x="20" y="22" width="2" height="16" fill="#b98327"/><rect x="14" y="38" width="14" height="2.5" rx="1" fill="#b98327"/></g><g class="gl r"><path d="M36 6h14l-3 16q-4 4-8 0z" fill="#f3d27c" stroke="#b98327" stroke-width="1.5"/><rect x="42" y="22" width="2" height="16" fill="#b98327"/><rect x="36" y="38" width="14" height="2.5" rx="1" fill="#b98327"/></g><g class="bub"><circle cx="31" cy="8" r="1.6"/><circle cx="33" cy="6" r="1.2"/><circle cx="30" cy="4" r="1"/></g></svg><svg class="spark s1" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2z" fill="#e9c46a"/></svg><svg class="spark s2" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2z" fill="#e9c46a"/></svg>
+    <p class="kicker">จากใจร้าน</p>
+    <h2>ขอบคุณที่อุดหนุน<br>กันมาตลอดปี</h2>
+    <p id="wish"></p>
+    <p class="sign" id="signoff"></p>
   </section>
 </main>
 <footer>© 2570 Kiatwattana · Nakhon Sawan</footer>
