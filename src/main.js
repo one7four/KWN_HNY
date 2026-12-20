@@ -26,16 +26,23 @@ const isTodo = v => typeof v === 'string' && v.startsWith('[');
 const clean = v => (isTodo(v) ? v.replace(/^\[|\]$/g, '') : v);
 function setText(el, v) { el.textContent = clean(v); if (isTodo(v)) el.classList.add('todo'); }
 function fillInfo() {
-  setText($('wish'), SHOP.wish);
-  $('signoff').innerHTML = SHOP.signoff.split('\n').map(s => s.replace(/[<>&]/g, '')).join('<br>');
-  SHOP.holidays.forEach((h, i) => {
+  $('letterTo').textContent = SHOP.letterTo;
+  $('signoff').innerHTML = SHOP.signoff.split('\n').map(x => x.replace(/[<>&]/g, '')).join('<br>');
+  // letter: every grapheme gets its own span so the layout is fixed before the "writing" starts
+  const seg = window.Intl?.Segmenter ? new Intl.Segmenter('th', { granularity: 'grapheme' }) : null;
+  const split = t => (seg ? [...seg.segment(t)].map(x => x.segment) : [...t]);
+  for (const para of SHOP.letter) {
+    const p = document.createElement('p');
+    for (const g of split(para)) { const sp = document.createElement('span'); sp.className = 'g'; sp.textContent = g; p.append(sp); }
+    $('letterText').append(p);
+  }
+  $('apology').textContent = SHOP.apology;
+  for (const h of SHOP.holidays) {
     const li = document.createElement('li');
-    li.className = 'day ' + h.status; li.style.setProperty('--i', i);
-    li.innerHTML = '<span class="wd"></span><span class="dn"></span><span class="mo">ม.ค.</span><span class="st"></span>';
-    li.querySelector('.wd').textContent = h.wd; li.querySelector('.dn').textContent = h.d;
-    li.querySelector('.st').textContent = h.status === 'open' ? 'เปิด' : 'หยุด';
-    $('cal').append(li);
-  });
+    const d = document.createElement('span'); d.className = 'd'; setText(d, h.day);
+    const t = document.createElement('span'); t.className = 'tag ' + h.status; t.textContent = h.label;
+    li.append(d, t); $('sched').append(li);
+  }
   setText($('schedNote'), SHOP.holidayNote);
   for (const [k, v] of [['ที่อยู่', SHOP.address], ['เวลาเปิด', SHOP.hours], ['โทร', SHOP.phone]]) {
     const li = document.createElement('li');
@@ -47,14 +54,42 @@ function fillInfo() {
   link($('callBtn'), 'tel:' + clean(SHOP.phone).replace(/[^0-9+]/g, ''));
   if (isTodo(SHOP.phone)) $('callBtn').classList.add('todo');
 }
+
+// handwriting rhythm: steady strokes, short breath at spaces, longer pause between paragraphs
+function writeLetter() {
+  const letter = $('letter'), spans = [...letter.querySelectorAll('.ink .g')], sign = $('signoff');
+  const pen = document.createElement('span'); pen.className = 'pen'; pen.setAttribute('aria-hidden', 'true');
+  let i = 0, timer = 0, done = false;
+  const finish = () => {
+    if (done) return; done = true; clearTimeout(timer);
+    spans.forEach(sp => sp.classList.add('on')); pen.remove(); sign.classList.add('on'); $('skipHint').hidden = true;
+  };
+  if (reduceMotion) return finish();
+  letter.classList.add('writing');
+  letter.addEventListener('click', finish);
+  const step = () => {
+    if (i >= spans.length) { pen.remove(); setTimeout(() => { sign.classList.add('on'); $('skipHint').hidden = true; done = true; }, 500); return; }
+    const sp = spans[i++]; sp.classList.add('on'); sp.after(pen);
+    const ch = sp.textContent, next = spans[i];
+    let wait = 42 + Math.random() * 38;
+    if (ch === ' ') wait = 260 + Math.random() * 160;
+    if (next && next.parentElement !== sp.parentElement) wait = 900;
+    timer = setTimeout(step, wait);
+  };
+  timer = setTimeout(step, 600);
+}
 fillInfo();
 startDeco($('bg2d'));
 // entrance animations for the info cards: play once when a card is 15% on screen
 {
   const els = document.querySelectorAll('.rv');
-  if (reduceMotion || !('IntersectionObserver' in window)) els.forEach(e => e.classList.add('in'));
+  if (reduceMotion || !('IntersectionObserver' in window)) { els.forEach(e => e.classList.add('in')); writeLetter(); }
   else {
-    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .15 });
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      if (!e.isIntersecting) return;
+      e.target.classList.add('in'); io.unobserve(e.target);
+      if (e.target.id === 'letter') writeLetter();
+    }), { threshold: .3 });
     els.forEach(e => io.observe(e));
   }
 }

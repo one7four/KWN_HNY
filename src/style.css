@@ -48,98 +48,102 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .fade-in{animation:fadeIn .8s both}
 @keyframes fadeIn{from{opacity:0;transform:translateY(10px)}}
 
-/* ---------- info cards ---------- */
-main{position:relative;max-width:520px;margin:0 auto;padding:34px 16px 24px;display:grid;gap:28px}
+/* ---------- scroll-down section ----------
+   priority: 1 letter (hero) → 2 holiday notice → 3 small contact row */
+main{position:relative;max-width:480px;margin:0 auto;padding:40px 20px 8px;display:grid;gap:30px}
 #bg2d{position:absolute;top:0;bottom:0;left:50%;width:100vw;height:100%;transform:translateX(-50%);pointer-events:none;z-index:0}
-main>.card{z-index:1}
+main>*{position:relative;z-index:1}
+
+/* 1. the letter */
+.letter{background:var(--cream-l);background-image:var(--paper);border-radius:3px;padding:30px 24px 26px;transform:rotate(-.6deg);
+  box-shadow:0 1px 0 var(--cream-d),0 18px 36px rgba(0,0,0,.5);border-top:6px solid var(--red)}
+.letter::before{content:"";position:absolute;inset:8px;border:1.5px solid rgba(217,164,65,.55);border-radius:2px;pointer-events:none}
+.seal{position:absolute;top:-22px;left:50%;transform:translateX(-50%);width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
+  background:radial-gradient(circle at 35% 30%,#e0464b,#8f141a 70%);color:var(--cream-l);font:400 22px/1 Limelight,serif;
+  box-shadow:0 3px 6px rgba(0,0,0,.35),inset 0 0 0 3px rgba(244,232,207,.35)}
+.date{text-align:right;font-size:14px;color:var(--red-d);opacity:.8;margin:6px 0 10px}
+.to,.ink,.sign{font-family:Charm,Sarabun,serif;color:#2b1a12}
+.to{font-size:24px;font-weight:700;margin-bottom:6px}
+.ink{background:repeating-linear-gradient(transparent 0 37px,rgba(201,33,39,.16) 37px 38px)}
+.ink p{font-size:24px;line-height:38px;text-indent:1.6em;margin:0}
+.ink .g{opacity:0;transition:opacity .18s}
+.ink .g.on{opacity:1}
+.pen{display:inline-block;width:0;position:relative}
+.pen::after{content:"";position:absolute;left:1px;bottom:-4px;width:3px;height:26px;border-radius:2px;background:var(--red);animation:blink .9s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.sign{text-align:right;font-size:23px;font-weight:700;line-height:1.5;color:var(--red-d);margin-top:14px;opacity:0;transform:translateY(6px);transition:opacity .8s,transform .8s}
+.sign.on{opacity:1;transform:none}
+.js .letter:not(.writing) .g{opacity:1}
+.js .letter:not(.writing) .sign{opacity:1;transform:none}
+.skip{text-align:center;font-size:13px;color:var(--red-d);opacity:.6;margin-top:6px}
+.letter:not(.writing) .skip{display:none}
+
+/* 2. holiday notice (the bullet list people liked) */
+.notice{background:var(--cream);background-image:var(--paper);border-radius:4px;padding:24px 20px 18px;transform:rotate(.5deg);
+  box-shadow:0 2px 0 var(--cream-d),0 12px 24px rgba(0,0,0,.4)}
+.notice::before{content:"";position:absolute;top:-10px;left:50%;width:84px;height:22px;transform:translateX(-50%) rotate(-2deg);background:rgba(244,232,207,.75);box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.kicker{text-align:center;font-weight:700;font-size:14px;color:var(--red-d);opacity:.85}
+.notice h2{font:400 26px/1.3 Chonburi,serif;color:var(--red);text-align:center;margin:2px 0 8px}
+.apology{text-align:center;font-size:16px;line-height:1.55;margin-bottom:12px}
+.sched{list-style:none;border-top:2px dashed var(--cream-d)}
+.sched li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 2px;border-bottom:2px dashed var(--cream-d)}
+.sched .d{font-weight:600;font-size:17px}
+.tag{flex:none;font-weight:700;padding:1px 12px;border-radius:99px;font-size:15px}
+.tag.closed{background:var(--red);color:var(--cream-l)}
+.tag.open{background:#2f6e37;color:#fff}
+.note{font-size:14px;opacity:.85;text-align:center;margin-top:12px}
+
+/* 3. contact: small, quiet, last */
+.contact{text-align:center;color:var(--cream);padding:4px 0 0}
+.contact h3{font:600 14px Sarabun,sans-serif;opacity:.7;margin-bottom:10px}
+.links{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:99px;font:600 15px Sarabun,sans-serif;
+  color:var(--cream-l);text-decoration:none;border:1px solid rgba(229,206,164,.45);background:rgba(255,255,255,.04)}
+.pill.line{background:#06c755;border-color:#06c755;color:#fff}
+.info{list-style:none;display:grid;gap:2px;margin-top:12px;font-size:14px;opacity:.85}
+.info li{display:flex;justify-content:center;gap:8px}
+.info .k{opacity:.65;white-space:nowrap}
+.todo{outline:2px dashed var(--red);outline-offset:2px;border-radius:3px}
+.contact .todo{outline-color:rgba(229,206,164,.6)}
+footer{text-align:center;color:var(--cream);opacity:.5;padding:22px 16px calc(env(safe-area-inset-bottom,0px) + 26px);font-size:12px}
+
 /* small moving 2D decorations */
-.ico{position:absolute;width:52px;height:auto;filter:drop-shadow(0 3px 2px rgba(0,0,0,.25))}
-.glasses{top:-24px;right:-10px;width:64px}
+.ico{position:absolute;width:52px;height:auto;filter:drop-shadow(0 3px 2px rgba(0,0,0,.25));z-index:2}
+.glasses{top:-30px;right:-8px;width:62px}
 .glasses .gl{transform-box:fill-box;transform-origin:50% 100%;animation:clink 3.2s ease-in-out infinite}
 .glasses .r{animation-name:clinkR}
 @keyframes clink{0%,60%,100%{transform:rotate(0)}70%,78%{transform:rotate(14deg)}}
 @keyframes clinkR{0%,60%,100%{transform:rotate(0)}70%,78%{transform:rotate(-14deg)}}
 .glasses .bub{fill:#fff8de;animation:bub 3.2s ease-out infinite}
 @keyframes bub{0%,70%{opacity:0;transform:translateY(4px)}78%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
-.clock{top:-22px;left:-8px;width:50px;animation:wobble 4s ease-in-out infinite}
+.clock{top:-24px;left:-10px;width:48px}
 .clock .hand{transform-origin:24px 24px}
 .clock .m{animation:spin 6s linear infinite}.clock .h{animation:spin 72s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes wobble{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
-.burst{top:-22px;right:-6px;width:50px}
-.burst g{transform-origin:24px 24px;animation:pulse 2.2s ease-out infinite}
-@keyframes pulse{0%{transform:scale(.4);opacity:0}25%{opacity:1}100%{transform:scale(1.15);opacity:0}}
-.spark{position:absolute;width:16px;animation:twinkle 2.6s ease-in-out infinite}
-.spark.s1{bottom:-8px;left:-6px}.spark.s2{top:40%;right:-9px;width:12px;animation-delay:1.1s}
-.spark.s3{bottom:-7px;right:-6px;animation-delay:.6s}.spark.s4{top:30%;left:-8px;width:12px;animation-delay:1.6s}
+.spark{position:absolute;width:16px;z-index:2;animation:twinkle 2.6s ease-in-out infinite}
+.spark.s1{bottom:-8px;left:-7px}.spark.s2{top:38%;right:-9px;width:12px;animation-delay:1.1s}
+.spark.s3{bottom:-7px;right:-7px;animation-delay:.6s}
 @keyframes twinkle{0%,100%{transform:scale(.5) rotate(0);opacity:.35}50%{transform:scale(1.1) rotate(45deg);opacity:1}}
-.card{position:relative;background:var(--cream);background-image:var(--paper);border-radius:4px;padding:26px 20px 22px;
-  box-shadow:0 2px 0 var(--cream-d),0 14px 28px rgba(0,0,0,.45);transform:rotate(var(--r,0deg))}
-.card::before{content:"";position:absolute;top:-10px;left:50%;width:84px;height:22px;transform:translateX(-50%) rotate(-2deg);background:rgba(244,232,207,.75);box-shadow:0 1px 2px rgba(0,0,0,.2)}
-.card h2{font:400 clamp(26px,7.6vw,32px)/1.25 Chonburi,serif;color:var(--red);text-align:center;margin-bottom:8px}
-.card h2.sm{font-size:24px;margin-bottom:14px}
-.kicker{text-align:center;font-weight:700;font-size:15px;color:var(--red-d);margin-bottom:4px!important}
-.lead{text-align:center;font-size:19px;margin-bottom:16px!important}
-.lead b{color:var(--red-d)}
-/* calendar tiles */
-.cal{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.day{background:var(--cream-l);border-radius:8px;overflow:hidden;text-align:center;box-shadow:0 3px 0 var(--cream-d),0 6px 12px rgba(60,10,13,.15);display:grid;padding-bottom:8px}
-.day .wd{background:var(--red);color:var(--cream-l);font-size:14px;font-weight:600;padding:4px 0}
-.day.open .wd{background:var(--ink)}
-.day .dn{font:400 38px/1.15 Chonburi,serif;color:var(--ink);padding-top:4px}
-.day .mo{font-size:13px;opacity:.7;line-height:1}
-.day .st{margin:8px auto 0;padding:0 10px;border-radius:99px;font-weight:700;font-size:15px;background:var(--red);color:var(--cream-l)}
-.day.open .st{background:#2f7a3a}
-.day.closed .dn{text-decoration:line-through;text-decoration-color:rgba(201,33,39,.55);text-decoration-thickness:3px}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-.cta-card .btn.line{margin-top:6px}
-.info li{display:grid;grid-template-columns:88px minmax(0,1fr);gap:10px;align-items:baseline;padding:8px 0;border-bottom:1.5px dashed var(--cream-d)}
-.info li:last-child{border-bottom:0}
-.letter p#wish{text-align:center;font-size:19px}
-/* entrance: once per card, short (≈450ms), transform + opacity only */
+
+/* entrances: once, ≈0.5s, transform + opacity only */
 .js .rv:not(.in){opacity:0}
-.js .rv[data-rv="left"]:not(.in){transform:translateX(-60px) rotate(-4deg)}
-.js .rv[data-rv="right"]:not(.in){transform:translateX(60px) rotate(4deg)}
-.js .rv[data-rv="pop"]:not(.in){transform:scale(.86) rotate(var(--r,0deg))}
-.rv.in{animation:rvIn .5s cubic-bezier(.2,1.25,.4,1) both}
+.rv.in{animation:rvIn .55s cubic-bezier(.2,1.2,.4,1) both}
 @keyframes rvIn{from{opacity:0;transform:var(--from)}}
-.rv[data-rv="left"]{--from:translateX(-60px) rotate(-4deg)}
-.rv[data-rv="right"]{--from:translateX(60px) rotate(4deg)}
-.rv[data-rv="pop"]{--from:scale(.86)}
-.rv .day{opacity:0;transform:scale(.4) translateY(10px)}
-.rv.in .day{animation:dayPop .45s cubic-bezier(.2,1.6,.4,1) both;animation-delay:calc(.25s + var(--i) * .09s)}
-@keyframes dayPop{from{opacity:0;transform:scale(.4) translateY(10px)}to{opacity:1;transform:none}}
-.rv .ico,.rv .spark{opacity:0}
-.rv.in .ico{animation:icoIn .5s .35s cubic-bezier(.2,1.6,.4,1) both}
-.rv.in .spark{opacity:1}
+.rv[data-rv="left"]{--from:translateX(-50px) rotate(-3deg)}
+.rv[data-rv="up"]{--from:translateY(24px)}
+.rv[data-rv="pop"]{--from:scale(.9) rotate(-2deg)}
+.rv .ico{opacity:0}
+.rv.in .ico{opacity:1;animation:icoIn .5s .4s cubic-bezier(.2,1.6,.4,1) both}
+.rv.in .clock{animation:icoIn .5s .4s cubic-bezier(.2,1.6,.4,1) both,wobble 4s .9s ease-in-out infinite}
 @keyframes icoIn{from{opacity:0;transform:scale(0) rotate(-30deg)}}
-.card .en{display:block;text-align:center;font:600 12px/1 "Josefin Sans",sans-serif;letter-spacing:.3em;color:var(--red-d);opacity:.75;margin-bottom:16px}
-.card p{margin-bottom:10px}
-.card #wish{text-align:center;font-size:19px}
-.sign{text-align:right;font-weight:700;color:var(--red-d)}
-.sched{list-style:none;border-top:2px dashed var(--cream-d)}
-.sched li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 2px;border-bottom:2px dashed var(--cream-d)}
-.sched .d{font-weight:600}
-.tag{flex:none;font-weight:700;padding:0 12px;border-radius:99px;font-size:16px}
-.tag.closed{background:var(--red);color:var(--cream-l)}
-.tag.open{background:var(--ink);color:var(--cream-l)}
-.note{font-size:15px;opacity:.85;text-align:center;margin-top:12px}
-.info{list-style:none;display:grid;gap:10px}
-.info .k{font-size:14px;opacity:.75;display:block;line-height:1.3}
-.btns{display:grid;gap:12px;margin-top:16px}
-.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:58px;border-radius:12px;font:700 19px Sarabun,sans-serif;text-decoration:none;box-shadow:0 4px 0 rgba(0,0,0,.3)}
-.btn:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
-.btn.line{background:#06c755;color:#fff}
-.btn.red{background:var(--red);color:var(--cream-l)}
-.btn.ghost{color:var(--red-d);box-shadow:inset 0 0 0 2px var(--red-d)}
-.todo{outline:2px dashed var(--red);outline-offset:2px;border-radius:3px}
-footer{text-align:center;color:var(--cream);opacity:.7;padding:10px 16px calc(env(safe-area-inset-bottom,0px) + 30px);font-size:14px}
+.rv .sched li{opacity:0}
+.rv.in .sched li{animation:liIn .4s cubic-bezier(.2,1.3,.4,1) both}
+.rv.in .sched li:nth-child(1){animation-delay:.3s}.rv.in .sched li:nth-child(2){animation-delay:.4s}
+.rv.in .sched li:nth-child(3){animation-delay:.5s}.rv.in .sched li:nth-child(4){animation-delay:.6s}
+@keyframes liIn{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
 
 .flat .stage{display:grid;place-items:center;text-align:center;background:radial-gradient(120% 90% at 50% 40%,#5a1016,var(--night))}
 .flat .flatmsg h1{font:400 clamp(36px,11vw,64px)/1.1 var(--display);color:var(--gold)}
 .flat .flatmsg p{color:var(--cream);font:400 22px Chonburi,serif;margin-top:8px}
-
-@media (prefers-reduced-motion:reduce){.cta,.loading i,.ico,.ico *,.spark,.rv,.day{animation:none!important;opacity:1!important;transform:none!important}}
-.rv.in .clock{animation:icoIn .5s .35s cubic-bezier(.2,1.6,.4,1) both,wobble 4s .9s ease-in-out infinite}
-.rv.in .ico{opacity:1}
-.info .k{white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.cta,.loading i,.ico,.ico *,.spark,.rv,.sched li{animation:none!important;opacity:1!important}.ink .g{opacity:1!important;transition:none}}
