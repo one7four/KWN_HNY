@@ -119,7 +119,7 @@ export function drawSky(ctx, mode) {
   }
   ctx.restore();
   // gold rim along the dome edge
-  ctx.strokeStyle = gold(0, 0, W, 0); ctx.lineWidth = 7;
+  ctx.strokeStyle = mask ? MASK_PAPER : '#c99a45'; ctx.lineWidth = 7;
   ctx.beginPath(); ctx.moveTo(3, H); ctx.lineTo(3, H * .2); ctx.bezierCurveTo(W * .2, -H * .02 + 4, W * .8, -H * .02 + 4, W - 3, H * .2); ctx.lineTo(W - 3, H); ctx.stroke();
 }
 
@@ -176,7 +176,7 @@ export function drawProps(ctx, mode) {
   const ry = H * .775;
   ctx.fillStyle = c.redD; rr(ctx, cx - 250, ry, 500, H * .80 - ry, 8); ctx.fill();
   ctx.fillStyle = gold(cx - 250, 0, cx + 250, 0); ctx.fillRect(cx - 250, ry, 500, 7);
-  ctx.fillStyle = c.cream; for (let i = 0; i < 11; i++) { ctx.beginPath(); ctx.arc(cx - 225 + i * 45, ry + 30, 6, 0, 7); ctx.fill(); }
+  ctx.fillStyle = gold(cx - 250, 0, cx + 250, 0); for (let i = 0; i < 11; i++) { star(ctx, cx - 225 + i * 45, ry + 18, 6); ctx.fill(); }
   // 2027 digits, chunky foil with red shadow
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.font = '118px Limelight';
@@ -377,4 +377,17 @@ export function drawNoteB(ctx, mode) { // near panel: thanks
   ctx.fillStyle = c.ink; text(ctx, 'ขอบคุณที่อุดหนุนกันมาตลอดปี', W / 2, H * .30, '68px Sarabun', W - 110);
   text(ctx, 'ขอให้ร่ำรวย สุขภาพแข็งแรง', W / 2, H * .53, '600 68px Sarabun', W - 120);
   ctx.fillStyle = c.redD; text(ctx, '— ร้าน Kiatwattana นครสวรรค์ —', W / 2, H * .77, '600 40px Sarabun', W - 160);
+}
+
+/* back of the folded note: what you see while it is closed or standing up */
+export function drawNoteBack(ctx, mode) {
+  const { c, gold } = pal(ctx, mode), [W, H] = NOTE_PX;
+  ctx.fillStyle = c.red; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = gold(0, 0, W, 0); ctx.lineWidth = 5; ctx.strokeRect(22, 22, W - 44, H - 44);
+  ctx.lineWidth = 1.5; ctx.strokeRect(34, 34, W - 68, H - 68);
+  ctx.fillStyle = gold(0, 0, W, H);
+  for (const [x, y] of [[60, 60], [W - 60, 60], [60, H - 60], [W - 60, H - 60]]) { star(ctx, x, y, 12); ctx.fill(); }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = gold(W / 2 - 300, 0, W / 2 + 300, 0); spaced(ctx, 'A NOTE FOR YOU', W / 2, H * .42, '54px Limelight', 10);
+  ctx.fillStyle = c.creamL; text(ctx, 'จดหมายถึงคุณ', W / 2, H * .66, '40px Chonburi');
 }
