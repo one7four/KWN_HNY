@@ -25,6 +25,8 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isTodo = v => typeof v === 'string' && v.startsWith('[');
 const clean = v => (isTodo(v) ? v.replace(/[\[\]]/g, '') : v);
 function setText(el, v) { el.textContent = clean(v); if (isTodo(v)) el.classList.add('todo'); }
+// words the browser must never split across lines (loanwords and compounds it gets wrong)
+const NO_BREAK = ['ไว้วางใจ', 'เบเกอรี่', 'ทุกออเดอร์', 'ขนมอบ', 'ออกมา', 'ทุกถาด', 'วัตถุดิบ', 'กำลังใจ', 'ครอบครัว', 'สุขภาพ', 'แข็งแรง', 'รุ่งเรือง', 'ความสุข', 'ตลอดทั้งปี', 'เหมือนเดิม', 'นครสวรรค์'];
 function fillInfo() {
   $('letterTo').textContent = SHOP.letterTo;
   $('signoff').innerHTML = SHOP.signoff.split('\n').map(x => x.replace(/[<>&]/g, '')).join('<br>');
@@ -38,8 +40,18 @@ function fillInfo() {
     const p = document.createElement('p');
     para.split(' ').forEach((phrase, i) => {
       if (i) p.append(g(' '));
-      const ph = document.createElement('span'); ph.className = 'ph'; if (split(phrase).length <= 24) ph.classList.add('keep');
-      for (const c of split(phrase)) ph.append(g(c));
+      const ph = document.createElement('span'); ph.className = 'ph'; 
+      // inside a long phrase, never split loanwords the Thai dictionary doesn't know (เบเก|อรี่)
+      let rest = phrase;
+      while (rest) {
+        const hit = NO_BREAK.map(w => [rest.indexOf(w), w]).filter(([k]) => k >= 0).sort((x, y) => x[0] - y[0])[0];
+        const head = hit ? rest.slice(0, hit[0]) : rest;
+        for (const c of split(head)) ph.append(g(c));
+        if (!hit) break;
+        const w = document.createElement('span'); w.className = 'keep';
+        for (const c of split(hit[1])) w.append(g(c));
+        ph.append(w); rest = rest.slice(hit[0] + hit[1].length);
+      }
       p.append(ph);
     });
     $('letterText').append(p);
@@ -52,12 +64,19 @@ function fillInfo() {
     li.querySelector('.wd').textContent = wd; li.querySelector('.dt').textContent = rest.join(' ');
     li.querySelector('.st').textContent = h.label; $('sched').append(li);
   }
-  setText($('schedNote'), SHOP.holidayNote);
-  setText($('addr'), SHOP.address);
+  if (SHOP.holidayNote) setText($('schedNote'), SHOP.holidayNote); else $('schedNote').remove();
+  // address: break only between its parts (never inside อำเภอเมือง…)
+  if (isTodo(SHOP.address)) setText($('addr'), SHOP.address);
+  else SHOP.address.split(' ').forEach((w, i) => { const sp = document.createElement('span'); sp.className = 'nw'; sp.textContent = w; $('addr').append(...(i ? [' ', sp] : [sp])); });
   $('hours').innerHTML = '<span></span> <span class="sep" aria-hidden="true">|</span> โทร <span></span>';
   const hs = $('hours').querySelectorAll('span:not(.sep)'); setText(hs[0], SHOP.hours); setText(hs[1], SHOP.phone);
   const link = (el, url) => { el.href = clean(url); if (isTodo(url)) el.classList.add('todo'); };
-  link($('lineBtn'), SHOP.lineUrl); link($('mapBtn'), SHOP.mapUrl);
+  // no LINE link yet → the first button goes to the shop's Facebook page instead
+  if (isTodo(SHOP.lineUrl) && SHOP.facebookUrl) {
+    const b = $('lineBtn'); b.href = SHOP.facebookUrl;
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.8v3h2.6V21z"/></svg>Facebook';
+  } else link($('lineBtn'), SHOP.lineUrl);
+  link($('mapBtn'), SHOP.mapUrl);
   link($('callBtn'), 'tel:' + clean(SHOP.phone).replace(/[^0-9+]/g, ''));
   if (isTodo(SHOP.phone)) $('callBtn').classList.add('todo');
 }
@@ -86,6 +105,9 @@ function writeLetter() {
   timer = setTimeout(step, 600);
 }
 fillInfo();
+document.fonts.ready.then(() => document.querySelectorAll('.ink .ph.keep').forEach(ph => {
+  if (ph.getBoundingClientRect().width > ph.closest('p').clientWidth) ph.classList.remove('keep');
+}));
 startDeco($('bg2d'));
 // party popper on the holiday notice: the string is pulled, it snaps, a little confetti bursts out.
 // Plays once when the notice scrolls in, and again whenever it is tapped.
@@ -149,6 +171,10 @@ try {
 const mobile = Math.min(innerWidth, innerHeight) < 600;
 const DPR = Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2);
 renderer.setPixelRatio(DPR);
+// low-power mode for budget phones: chosen up front on very low memory (or ?low),
+// otherwise switched on by the frame-rate check in frame() if the phone can't keep up
+const FULL = new URLSearchParams(location.search).has('full'); // testing: never drop to low-power
+let low = new URLSearchParams(location.search).has('low') || (navigator.deviceMemory || 8) <= 2;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
@@ -288,6 +314,16 @@ const bulbPos = byName.frame.extra;
 const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.024, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }), bulbPos.length);
 bulbPos.forEach(([x, y], i) => { const p = toLocal(x, y); bulbs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, .016)); bulbs.setColorAt(i, new THREE.Color(1, .8, .5)); });
 byName.frame.mesh.add(bulbs);
+// cheap glow for low-power mode (bloom is off there): a soft additive halo behind each bulb
+const halos = (() => {
+  const c = T.makeCanvas(64, 64), g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.25, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(.22, .22),
+    new THREE.MeshBasicMaterial({ map: canvasTex(c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), bulbPos.length);
+  bulbPos.forEach(([x, y], i) => { const p = toLocal(x, y); m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, .02)); m.setColorAt(i, new THREE.Color(1, .8, .5)); });
+  m.visible = false; byName.frame.mesh.add(m); return m;
+})();
 
 // ticket stub tucked on the frame
 {
@@ -327,7 +363,7 @@ function fwSpawn(x, y, z, vx, vy, vz, col, life, size, kind) {
 }
 function burst(x, y, z) {
   const c = FW_COLS[Math.random() * FW_COLS.length | 0], c2 = FW_COLS[Math.random() * FW_COLS.length | 0];
-  const n = mobile ? 90 : 140, sp = .85 + Math.random() * .45, hdr = 3.2;
+  const n = low ? 50 : mobile ? 90 : 140, sp = .85 + Math.random() * .45, hdr = low ? 1.15 : 3.2; // no bloom in low mode: keep colours instead of white blobs
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, s = sp * (.85 + Math.random() * .2), r = Math.sqrt(1 - u * u);
     const col = (i % 4 ? c : c2).map(v => v * hdr);
@@ -417,6 +453,17 @@ const vignette = new ShaderPass({
 });
 composer.addPass(vignette);
 composer.addPass(new OutputPass());
+function goLow() {
+  // keep the whole show, drop the expensive parts: sharpness (pixel ratio), MSAA, bloom glow,
+  // per-frame shadow updates, and about half of the particles
+  low = true;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1));
+  for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = 0; t.dispose(); }
+  bloom.enabled = false; halos.visible = true;
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+  resize(); document.documentElement.dataset.low = '1';
+}
+if (low) queueMicrotask(goLow);
 
 /* ---------------- camera framing ---------------- */
 const VIEWS = {
@@ -502,7 +549,7 @@ $('openBtn').addEventListener('click', openCard);
 $('encore').addEventListener('click', () => {
   if (state !== 'opening') return;
   state = 'closing'; closeFrom = Math.min(tOpen, TL.unfold[0] + TL.unfold[1]); closeT = 0;
-  $('after').hidden = true; $('tapHint').hidden = true; showCount('');
+  $('after').hidden = true; $('tapHint').hidden = true; $('scrollHint').hidden = true; clearTimeout(scrollHintTimer); showCount('');
   unsettleCardConfetti();
 });
 canvas.addEventListener('click', () => {
@@ -529,17 +576,29 @@ function resize() {
   renderer.setSize(w, h, false); composer.setSize(w, h);
   bloom.resolution.set(w / 2, h / 2);
   camera.aspect = w / h; camera.updateProjectionMatrix();
-  fwMat.uniforms.uScale.value = h * DPR / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  fwMat.uniforms.uScale.value = h * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   const d = fitDist(...VIEWS.open.half); scene.fog.near = d + 3; scene.fog.far = d + 16;
 }
 addEventListener('resize', resize);
 
 const clock = new THREE.Timer();
 let ambientAcc = 0, time = 0;
+// if the visitor just sits on the finished card, a faint pulsing "scroll down" hint appears
+let scrollHintTimer = 0, scrolledDown = false;
+function showScrollHint() { if (scrolledDown || scrollY > 40) return; $('tapHint').hidden = true; $('scrollHint').hidden = false; }
+addEventListener('scroll', () => { if (scrollY > 40 && !scrolledDown) { scrolledDown = true; $('scrollHint').hidden = true; } }, { passive: true });
+let fpsT = 0, fpsN = 0, fpsChecks = 0, fpsFrame = 0;
 function frame() {
   requestAnimationFrame(frame);
   clock.update(); if (!visible) return;
-  const dt = Math.min(clock.getDelta(), 1 / 20); time += dt;
+  const raw = clock.getDelta();
+  // the cap keeps big jumps out of the physics; 1/10 s lets the show keep real time even at ~10 fps
+  const dt = Math.min(raw, 1 / 10); time += dt;
+  if (!low && fpsChecks < 8 && raw < .25 && !FULL) { // ignore one-off stalls (shader compile, tab switch)
+    fpsT += raw; fpsN++;
+    if (fpsT > 1.5) { if (fpsN / fpsT < 24) goLow(); fpsT = 0; fpsN = 0; fpsChecks++; }
+  }
+  if (low && renderer.shadowMap.autoUpdate === false) renderer.shadowMap.needsUpdate = (fpsFrame++ % 3 === 0);
 
   if (state === 'opening' && !window.__freeze) tOpen += dt;
   if (state === 'closing') {
@@ -553,21 +612,22 @@ function frame() {
     if (tOpen >= MIDNIGHT && !midnightDone) {
       midnightDone = true; showCount('Happy New Year!', true); music.chime(3);
       for (const x of [-1.6, 0, 1.6]) burst(x, 3.0 + Math.random() * .6, -2 - Math.random() * .6);
-      if (!reduceMotion) for (let i = 0; i < (mobile ? 160 : 240); i++) {
+      if (!reduceMotion) for (let i = 0; i < (low ? 70 : mobile ? 160 : 240); i++) {
         const a = Math.random() * Math.PI * 2, s = .4 + Math.random() * 1.3;
         cfSpawn((Math.random() - .5) * .6, 2.4, .6, Math.cos(a) * s, 1.2 + Math.random() * 1.4, Math.sin(a) * s + .4);
       }
       nextLaunch = tOpen + .7;
     }
-    if (midnightDone && tOpen > nextLaunch && !reduceMotion) { launchRandom(); nextLaunch = tOpen + .6 + Math.random() * 1.1; }
+    if (midnightDone && tOpen > nextLaunch && !reduceMotion) { launchRandom(); nextLaunch = tOpen + (low ? 1.1 : .6) + Math.random() * 1.1; }
     if (tOpen > TL.ui && !uiShown) {
       uiShown = true; $('after').hidden = false; $('after').classList.add('fade-in');
       $('tapHint').hidden = false; $('tapHint').classList.add('fade-in');
+      clearTimeout(scrollHintTimer); scrollHintTimer = setTimeout(showScrollHint, 4500);
     }
   }
 
   // ambient confetti drift
-  const rate = reduceMotion ? 0 : (midnightDone ? 10 : 4);
+  const rate = reduceMotion ? 0 : (midnightDone ? 10 : 4) * (low ? .5 : 1);
   ambientAcc += dt * rate;
   while (ambientAcc > 1) { ambientAcc--; cfSpawn((Math.random() - .5) * 6, 4 + Math.random() * 1.5, (Math.random() - .5) * 5 + .4, 0, -.3, 0); }
   updateConfetti(dt, time);
@@ -580,8 +640,9 @@ function frame() {
     const chase = (Math.sin(time * 5 - i * .9) + 1) / 2;
     const k = 2.2 + chase * 3.6 + flash * 6;
     bulbs.setColorAt(i, col.setRGB(1 * k, .78 * k, .45 * k));
+    if (low) halos.setColorAt(i, col.multiplyScalar(.22));
   }
-  bulbs.instanceColor.needsUpdate = true;
+  bulbs.instanceColor.needsUpdate = true; if (low) halos.instanceColor.needsUpdate = true;
 
   // paper breathes a little once open; camera follows the finger a touch
   if (state === 'opening' && tOpen > TL.layer0 + NL * TL.layerGap + TL.layerDur) LAYERS.forEach((L, i) => { L.pivot.rotation.x += Math.sin(time * 1.3 + i) * .006; });
