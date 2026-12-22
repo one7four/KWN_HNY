@@ -99,6 +99,7 @@ export function drawSky(ctx, mode) {
   }
   ctx.fillStyle = gold(0, 0, W, H * .6);
   for (let i = 0; i < 18; i++) { sparkle(ctx, r() * W, r() * H * .55, 6 + r() * 9); ctx.fill(); }
+  if (BAKERY) { croissantMoon(ctx, gold, mask); bakeryTown(ctx, mask, r, W, H); ctx.restore(); rim(ctx, mask, W, H); return; }
   // crescent moon (gold foil)
   ctx.fillStyle = gold(650, 120, 760, 230);
   ctx.save(); ctx.beginPath(); ctx.arc(705, 175, 46, 0, 7); ctx.clip();
@@ -120,9 +121,52 @@ export function drawSky(ctx, mode) {
     if (r() < .38) { ctx.fillStyle = r() < .8 ? 'rgba(255,214,140,.85)' : 'rgba(244,232,207,.6)'; ctx.fillRect(wx, wy, 5, 7); }
   }
   ctx.restore();
-  // gold rim along the dome edge
+  rim(ctx, mask, W, H);
+}
+function rim(ctx, mask, W, H) { // gold rim along the dome edge
   ctx.strokeStyle = mask ? MASK_PAPER : '#c99a45'; ctx.lineWidth = 7;
   ctx.beginPath(); ctx.moveTo(3, H); ctx.lineTo(3, H * .2); ctx.bezierCurveTo(W * .2, -H * .02 + 4, W * .8, -H * .02 + 4, W - 3, H * .2); ctx.lineTo(W - 3, H); ctx.stroke();
+}
+// bakery variant: the moon is a gold croissant
+function croissantMoon(ctx, gold, mask) {
+  const cx = 745, cy = 492, R = 38, segs = [[-2, 13], [2, 13], [-1, 21], [1, 21], [0, 27]];
+  for (const [k, th] of segs) {
+    const a = -Math.PI / 2 + k * .56, x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+    ctx.fillStyle = gold(-th, -th, th, th); ctx.beginPath(); ctx.ellipse(0, 0, th, 17 - Math.abs(k) * 2.5, 0, 0, 7); ctx.fill();
+    if (!mask) { ctx.strokeStyle = 'rgba(110,60,15,.55)'; ctx.lineWidth = 2; ctx.stroke(); }
+    ctx.restore();
+  }
+}
+// bakery variant: the city skyline becomes a row of shop-shelf silhouettes (jars, flour sacks, loaves, milk bottles, a little bakery)
+function bakeryTown(ctx, mask, r, W, H) {
+  const base = H * .86, ink = mask ? MASK_PAPER : '#1b0d1e', lit = (a = .85) => `rgba(255,214,140,${a})`;
+  ctx.fillStyle = ink; ctx.fillRect(0, base, W, H - base);
+  const kinds = ['jar', 'sack', 'loaf', 'bottle', 'jar', 'sack', 'shop', 'loaf', 'bottle', 'jar', 'sack', 'loaf', 'jar', 'bottle', 'sack'];
+  let x = -10, i = 0;
+  while (x < W) {
+    const k = kinds[i++ % kinds.length], tall = 1 - Math.abs(x - W / 2) / W * .8, s = .75 + r() * .45;
+    ctx.fillStyle = ink;
+    if (k === 'jar') { const w = 46 * s, h = (70 + r() * 50) * tall;
+      rr(ctx, x, base - h, w, h + 2, 8); ctx.fill(); rr(ctx, x + 5, base - h - 12, w - 10, 14, 3); ctx.fill();
+      if (!mask) { ctx.fillStyle = lit(.7); rr(ctx, x + 8, base - h * .62, w - 16, h * .28, 3); ctx.fill(); } x += w + 4; }
+    else if (k === 'sack') { const w = 66 * s, h = (60 + r() * 40) * tall;
+      ctx.beginPath(); ctx.moveTo(x + 4, base); ctx.quadraticCurveTo(x - 6, base - h * .6, x + w * .3, base - h); ctx.lineTo(x + w * .2, base - h - 14); ctx.lineTo(x + w * .5, base - h - 4); ctx.lineTo(x + w * .8, base - h - 14); ctx.lineTo(x + w * .7, base - h); ctx.quadraticCurveTo(x + w + 6, base - h * .6, x + w - 4, base); ctx.closePath(); ctx.fill();
+      if (!mask) { ctx.fillStyle = lit(.5); rr(ctx, x + w * .3, base - h * .5, w * .4, h * .22, 3); ctx.fill(); } x += w + 2; }
+    else if (k === 'loaf') { const w = 92 * s, h = (42 + r() * 22) * tall;
+      ctx.beginPath(); ctx.moveTo(x, base); ctx.lineTo(x, base - h * .55); ctx.quadraticCurveTo(x + w / 2, base - h * 1.5, x + w, base - h * .55); ctx.lineTo(x + w, base); ctx.closePath(); ctx.fill();
+      if (!mask) { ctx.strokeStyle = lit(.6); ctx.lineWidth = 2.5; for (let j = 1; j <= 3; j++) { const sx = x + w * j / 4; ctx.beginPath(); ctx.moveTo(sx - 7, base - h * .72); ctx.lineTo(sx + 7, base - h * .95); ctx.stroke(); } } x += w + 3; }
+    else if (k === 'bottle') { const w = 30 * s, h = (90 + r() * 40) * tall;
+      rr(ctx, x, base - h * .7, w, h * .7 + 2, 6); ctx.fill(); ctx.beginPath(); ctx.moveTo(x + 4, base - h * .7 + 4); ctx.lineTo(x + w * .32, base - h + 6); ctx.lineTo(x + w * .68, base - h + 6); ctx.lineTo(x + w - 4, base - h * .7 + 4); ctx.fill(); rr(ctx, x + w * .28, base - h, w * .44, 9, 2); ctx.fill();
+      if (!mask) { ctx.fillStyle = lit(.45); ctx.fillRect(x + 5, base - h * .45, w - 10, h * .14); } x += w + 6; }
+    else { const w = 130, h = 120 * tall; // little bakery with a scalloped awning
+      ctx.fillRect(x, base - h, w, h); ctx.beginPath(); ctx.moveTo(x - 8, base - h); ctx.lineTo(x + w / 2, base - h - 40); ctx.lineTo(x + w + 8, base - h); ctx.fill();
+      if (!mask) { ctx.fillStyle = 'rgba(201,33,39,.85)'; ctx.fillRect(x - 4, base - h * .62, w + 8, 14);
+        for (let j = 0; j < 7; j++) { ctx.beginPath(); ctx.arc(x - 4 + 9.7 + j * 19.4, base - h * .62 + 14, 9.7, 0, Math.PI); ctx.fill(); }
+        ctx.fillStyle = lit(); ctx.fillRect(x + 12, base - h * .38, 44, h * .3); ctx.fillRect(x + w - 40, base - h * .38, 26, h * .38);
+      }
+      x += w + 10; }
+  }
 }
 
 /* ============ 2. CLOCK TOWER ============ */
@@ -187,6 +231,20 @@ function cherry(ctx, x, y, s, a, mask) {
   if (!mask) { ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.arc(-3, -3, 2.6, 0, 7); ctx.fill(); }
   ctx.restore();
 }
+function whisk(ctx, x, y, s, a, gold, mask) { // hangs from (x,y): handle on top, wire balloon below
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(s, s);
+  ctx.fillStyle = gold(-6, 0, 6, 60); rr(ctx, -5, 0, 10, 52, 5); ctx.fill(); ctx.beginPath(); ctx.arc(0, 0, 5, 0, 7); ctx.fill();
+  ctx.strokeStyle = mask ? MASK_GOLD : '#e8d9b8'; ctx.lineWidth = 2.2;
+  for (const w of [26, 18, 9, 0]) { ctx.beginPath(); ctx.moveTo(-3, 50); ctx.bezierCurveTo(-w - 6, 80, -w, 128, 0, 132); ctx.bezierCurveTo(w, 128, w + 6, 80, 3, 50); ctx.stroke(); }
+  ctx.restore();
+}
+function rollingPin(ctx, x, y, mask) { // hangs level, centred on (x,y)
+  const wood = mask ? MASK_PAPER : '#c8955a', dark = mask ? MASK_PAPER : '#a8733e';
+  ctx.fillStyle = dark; rr(ctx, x - 92, y - 6, 30, 12, 5); ctx.fill(); rr(ctx, x + 62, y - 6, 30, 12, 5); ctx.fill();
+  ctx.beginPath(); ctx.arc(x - 92, y, 8, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(x + 92, y, 8, 0, 7); ctx.fill();
+  ctx.fillStyle = wood; rr(ctx, x - 66, y - 18, 132, 36, 13); ctx.fill();
+  if (!mask) { ctx.fillStyle = 'rgba(255,240,210,.4)'; rr(ctx, x - 60, y - 13, 120, 7, 3); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.8)'; for (const [fx, fy] of [[-40, 4], [-12, -2], [18, 6], [44, 0], [0, 9]]) { ctx.beginPath(); ctx.arc(x + fx, y + fy, 2.6, 0, 7); ctx.fill(); } }
+}
 function drawCakeClock(ctx, mode) {
   const { c, gold, mask } = pal(ctx, mode), { cx, cy, r } = CLOCK, H = PH;
   const P = k => (mask ? MASK_PAPER : k);
@@ -227,9 +285,13 @@ function drawCakeClock(ctx, mode) {
   }
   ctx.fillStyle = c.redD; text(ctx, 'KIATWATTANA', cx, cy + r * .45, '13px "Josefin Sans"');
   // hanging star cookies (sugar cookies with white icing)
-  for (const [dx, len] of [[-235, 150], [-190, 230], [190, 210], [240, 130]]) {
+  for (const sx of [195, 285]) { ctx.strokeStyle = mask ? MASK_PAPER : 'rgba(244,232,207,.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx + sx, 0); ctx.lineTo(cx + sx, 288); ctx.stroke(); }
+  rollingPin(ctx, cx + 240, 300, mask);
+  for (const [dx, len, kind] of [[-250, 196, 'whisk'], [-178, 236, 'star'], [150, 200, 'star']]) {
     ctx.strokeStyle = mask ? MASK_PAPER : 'rgba(244,232,207,.7)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(cx + dx, 0); ctx.lineTo(cx + dx, len); ctx.stroke();
+    if (kind === 'whisk') { whisk(ctx, cx + dx, len, 1, 0, gold, mask); continue; }
+    if (kind === 'pin') { rollingPin(ctx, cx + dx, len, mask); continue; }
     ctx.fillStyle = P('#d9a35a'); star(ctx, cx + dx, len + 16, 21); ctx.fill();
     if (!mask) { ctx.strokeStyle = '#fff6e6'; ctx.lineWidth = 2.5; star(ctx, cx + dx, len + 16, 15); ctx.stroke();
       ctx.fillStyle = '#c92127'; ctx.beginPath(); ctx.arc(cx + dx, len + 16, 3, 0, 7); ctx.fill(); }
@@ -324,7 +386,34 @@ export function drawProps(ctx, mode) {
     if (!mask) { ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(-4, -148, 3.5, 0, 7); ctx.fill(); ctx.strokeStyle = '#3a2418'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(0, -155); ctx.quadraticCurveTo(6, -172, 16, -176); ctx.stroke(); }
     ctx.restore();
   };
-  if (BAKERY) { cupcake(cx - 330, .1); cupcake(cx + 330, -.1); } else { glass(cx - 330, .18); glass(cx + 330, -.18); }
+  const flourSack = x => {
+    ctx.save(); ctx.translate(x, H * .80);
+    ctx.fillStyle = mask ? MASK_PAPER : '#f1e4c6';
+    ctx.beginPath(); ctx.moveTo(-36, 0); ctx.quadraticCurveTo(-46, -52, -22, -92); ctx.lineTo(-30, -108); ctx.lineTo(-10, -98); ctx.lineTo(0, -112); ctx.lineTo(10, -98); ctx.lineTo(30, -108); ctx.lineTo(22, -92); ctx.quadraticCurveTo(46, -52, 36, 0); ctx.closePath(); ctx.fill();
+    if (!mask) {
+      ctx.strokeStyle = 'rgba(150,110,60,.35)'; ctx.lineWidth = 1.5; for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(i * 10, -4); ctx.quadraticCurveTo(i * 13, -50, i * 6, -88); ctx.stroke(); }
+      ctx.strokeStyle = '#c92127'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-22, -92); ctx.quadraticCurveTo(0, -86, 22, -92); ctx.stroke();
+      ctx.fillStyle = '#c92127'; ctx.font = 'bold 15px "Josefin Sans"'; ctx.textAlign = 'center'; ctx.fillText('FLOUR', 0, -40);
+      ctx.strokeStyle = '#b5862c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -60); ctx.lineTo(0, -76); ctx.stroke();
+      ctx.fillStyle = '#b5862c'; for (let j = 0; j < 3; j++) for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(sd * 3.5, -64 - j * 5, 2.2, 4, sd * .5, 0, 7); ctx.fill(); }
+      ctx.fillStyle = 'rgba(255,255,255,.9)'; for (const [px, py, pr] of [[38, -4, 9], [50, -2, 6], [28, -2, 6], [44, -10, 5]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, 7); ctx.fill(); }
+    }
+    ctx.restore();
+  };
+  const eggBowl = x => {
+    ctx.save(); ctx.translate(x, H * .80);
+    // whisk leaning out of the bowl
+    whisk(ctx, -6, -112, .62, -.5, gold, mask);
+    // eggs peeking over the rim
+    for (const [ex, ey, a, col] of [[-18, -52, -.3, '#e9c79a'], [6, -58, .1, '#f6ead6'], [26, -50, .45, '#dcae7a']]) { ctx.fillStyle = mask ? MASK_PAPER : col; ctx.beginPath(); ctx.ellipse(ex, ey, 14, 19, a, 0, 7); ctx.fill(); if (!mask) { ctx.strokeStyle = 'rgba(120,80,40,.35)'; ctx.lineWidth = 1.5; ctx.stroke(); } }
+    if (!mask) { ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.ellipse(1, -66, 3, 6, .1, 0, 7); ctx.fill(); }
+    // cream bowl with a red stripe
+    ctx.fillStyle = mask ? MASK_PAPER : '#fbf3e4'; ctx.beginPath(); ctx.moveTo(-46, -42); ctx.lineTo(46, -42); ctx.quadraticCurveTo(44, -4, 0, -2); ctx.quadraticCurveTo(-44, -4, -46, -42); ctx.fill();
+    ctx.fillStyle = gold(-40, 0, 40, 0); ctx.beginPath(); ctx.ellipse(0, -42, 46, 6, 0, 0, 7); ctx.fill(); rr(ctx, -16, -4, 32, 5, 2); ctx.fill();
+    if (!mask) { ctx.strokeStyle = '#c92127'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-42, -28); ctx.quadraticCurveTo(0, -20, 42, -28); ctx.stroke(); }
+    ctx.restore();
+  };
+  if (BAKERY) { flourSack(cx - 225); eggBowl(cx + 222); cupcake(cx - 335, .1); cupcake(cx + 335, -.1); } else { glass(cx - 330, .18); glass(cx + 330, -.18); }
   // little sparkles where the glasses meet the sky
   ctx.fillStyle = gold(0, 0, W, H);
   for (const [x, y, s] of [[cx - 300, H * .40, 14], [cx + 300, H * .42, 12], [cx - 380, H * .5, 8], [cx + 385, H * .52, 9]]) { sparkle(ctx, x, y, s); ctx.fill(); }
