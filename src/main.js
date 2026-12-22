@@ -601,15 +601,41 @@ canvas.addEventListener('click', () => {
 canvas.addEventListener('pointermove', e => {
   pointer.set(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1);
 });
-const soundBtn = $('sound');
-function setSound(on) {
-  soundBtn.setAttribute('aria-pressed', on); soundBtn.setAttribute('aria-label', on ? 'ปิดเพลง' : 'เปิดเพลง');
-  on ? music.start() : music.stop();
+// Music: the note button opens a volume slider; tapping it again while the slider is open mutes / unmutes.
+const soundBtn = $('sound'), volBox = $('volume'), volRange = $('volRange');
+let soundOn = true, volTimer = 0;
+function paintSound() {
+  const open = !volBox.hidden, silent = !soundOn || volRange.value === '0';
+  soundBtn.dataset.on = !silent; volBox.classList.toggle('muted', silent);
+  soundBtn.setAttribute('aria-expanded', open);
+  soundBtn.setAttribute('aria-label', !open ? 'ปรับเสียงเพลง' : silent ? 'เปิดเพลง' : 'ปิดเพลง');
+  volRange.style.setProperty('--v', volRange.value + '%');
 }
-soundBtn.addEventListener('click', () => setSound(soundBtn.getAttribute('aria-pressed') !== 'true'));
-// Music is on by default, but browsers only allow sound after a tap: start it with the first one (normally the tap that
-// opens the card). If that first tap is the sound button itself, the visitor is muting the card.
-addEventListener('click', e => { if (!soundBtn.contains(e.target) && soundBtn.getAttribute('aria-pressed') === 'true') music.start(); }, { capture: true, once: true });
+function showVolume(open) { volBox.hidden = !open; clearTimeout(volTimer); if (open) keepVolume(); paintSound(); }
+function keepVolume() { // folds away by itself, but not under a keyboard user
+  clearTimeout(volTimer);
+  volTimer = setTimeout(() => volRange.matches(':focus-visible') ? keepVolume() : showVolume(false), 4000);
+}
+function setSound(on) {
+  soundOn = on;
+  if (on && volRange.value === '0') { volRange.value = 50; music.setLevel(.5); }
+  if (!on) music.stop(); else if (!music.on) music.start();
+  paintSound();
+}
+soundBtn.addEventListener('click', () => {
+  if (volBox.hidden) return showVolume(true);
+  setSound(soundBtn.dataset.on !== 'true'); keepVolume();
+});
+volRange.addEventListener('input', () => { soundOn = true; music.setLevel(volRange.value / 100); paintSound(); keepVolume(); });
+volRange.addEventListener('change', () => { if (!music.on) music.start(); }); // on release: browsers count that as a tap
+addEventListener('keydown', e => { if (e.key === 'Escape' && !volBox.hidden) { showVolume(false); soundBtn.focus(); } });
+// Music is on by default, but browsers only allow sound after a tap: the first one outside the music controls starts it
+// (normally the tap that opens the card).
+addEventListener('click', e => {
+  if (soundBtn.contains(e.target) || volBox.contains(e.target)) return;
+  if (soundOn && !music.on) music.start();
+  if (!volBox.hidden) showVolume(false);
+}, true);
 
 /* ---------------- loop ---------------- */
 let visible = true;

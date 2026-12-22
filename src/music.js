@@ -26,9 +26,10 @@ const MELODY = [
 const BASS = [null, 'C', 'G', 'C', 'F', 'C', 'G', 'F', 'C', 'C', 'G', 'C', 'F', 'C', 'G', 'F', 'C'];
 const BASS_HZ = { C: 130.81, F: 174.61, G: 98.0 };
 const BPM = 80;
+const FULL = 1.2; // master gain with the slider at 100%; the default 50% gives .6
 
 export class MusicBox {
-  constructor() { this.ctx = null; this.on = false; this.timer = null; }
+  constructor() { this.ctx = null; this.on = false; this.timer = null; this.level = .5; }
   ensure() {
     if (!this.ctx) {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -79,14 +80,18 @@ export class MusicBox {
     s.buffer = b; f.type = 'lowpass'; f.frequency.value = 900 + Math.random() * 600; g.gain.value = .35;
     s.connect(f); f.connect(g); g.connect(this.master); s.start(t);
   }
+  fade(to, tau) { this.master.gain.setTargetAtTime(to, this.ctx.currentTime, tau); }
+  setLevel(v) { // 0..1, the slider
+    this.level = v;
+    if (this.on) this.fade(FULL * v, .03);
+  }
   start() {
     this.ensure(); this.on = true;
-    this.master.gain.cancelScheduledValues(this.ctx.currentTime);
-    this.master.gain.linearRampToValueAtTime(.9, this.ctx.currentTime + .6);
+    this.fade(FULL * this.level, .2);
     clearTimeout(this.timer); this.schedule();
   }
   stop() {
     this.on = false; clearTimeout(this.timer); if (this.bus) { this.bus.disconnect(); this.bus = null; }
-    if (this.ctx) { this.master.gain.cancelScheduledValues(this.ctx.currentTime); this.master.gain.linearRampToValueAtTime(0, this.ctx.currentTime + .4); setTimeout(() => !this.on && this.ctx.suspend(), 600); }
+    if (this.ctx) { this.fade(0, .1); setTimeout(() => !this.on && this.ctx.suspend(), 600); }
   }
 }
