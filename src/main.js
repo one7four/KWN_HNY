@@ -602,11 +602,14 @@ canvas.addEventListener('pointermove', e => {
   pointer.set(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1);
 });
 const soundBtn = $('sound');
-soundBtn.addEventListener('click', () => {
-  const on = soundBtn.getAttribute('aria-pressed') !== 'true';
+function setSound(on) {
   soundBtn.setAttribute('aria-pressed', on); soundBtn.setAttribute('aria-label', on ? 'ปิดเพลง' : 'เปิดเพลง');
   on ? music.start() : music.stop();
-});
+}
+soundBtn.addEventListener('click', () => setSound(soundBtn.getAttribute('aria-pressed') !== 'true'));
+// Music is on by default, but browsers only allow sound after a tap: start it with the first one (normally the tap that
+// opens the card). If that first tap is the sound button itself, the visitor is muting the card.
+addEventListener('click', e => { if (!soundBtn.contains(e.target) && soundBtn.getAttribute('aria-pressed') === 'true') music.start(); }, { capture: true, once: true });
 
 /* ---------------- loop ---------------- */
 let visible = true;

@@ -1,5 +1,5 @@
 // Music-box "Auld Lang Syne" (traditional, public domain), synthesised with Web Audio.
-// No samples, no vocals. Starts only after the visitor taps the sound button.
+// No samples, no vocals. On by default; starts with the visitor's first tap (browsers block sound before that).
 
 const N = { G3: 196, A3: 220, B3: 246.94, C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392, A4: 440, B4: 493.88, C5: 523.25 };
 // [note, beats]  (time signature 4/4, pickup on "Should")
