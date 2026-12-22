@@ -497,8 +497,16 @@ export function drawFrame(ctx, mode) {
   // bulbs path (outside the frame)
   const bulbs = [];
   { const { x0, x1, top, bottom, ry } = WIN, cx = (x0 + x1) / 2, off = 40, rx = (x1 - x0) / 2 + off, ryy = ry + off;
-    for (let y = bottom - 10; y > top + ry; y -= 34) { bulbs.push([x0 - off, y]); bulbs.push([x1 + off, y]); }
-    const n = 17; for (let i = 0; i <= n; i++) { const a = Math.PI + i * Math.PI / n; bulbs.push([cx + Math.cos(a) * rx, top + ry + Math.sin(a) * ryy]); }
+    // one line of bulbs in order, evenly spaced: up the left side, over the arch, down the right (the light wave follows it)
+    const path = [[x0 - off, bottom - 10]];
+    for (let i = 0; i <= 200; i++) { const a = Math.PI + i * Math.PI / 200; path.push([cx + Math.cos(a) * rx, top + ry + Math.sin(a) * ryy]); }
+    path.push([x1 + off, bottom - 10]);
+    const seg = path.slice(1).map(([x, y], i) => Math.hypot(x - path[i][0], y - path[i][1])), len = seg.reduce((p, q) => p + q, 0), n = Math.round(len / 36);
+    for (let k = 0, i = 0, done = 0; k <= n; k++) {
+      const d = len * k / n; while (i < seg.length - 1 && done + seg[i] < d) done += seg[i++];
+      const f = Math.min(1, (d - done) / seg[i]), [ax, ay] = path[i], [bx, by] = path[i + 1];
+      bulbs.push([ax + (bx - ax) * f, ay + (by - ay) * f]);
+    }
   }
   ctx.fillStyle = mask ? MASK_PAPER : C.redDD;
   for (const [x, y] of bulbs) { ctx.beginPath(); ctx.arc(x, y, 10, 0, 7); ctx.fill(); }

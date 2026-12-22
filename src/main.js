@@ -352,7 +352,8 @@ const bulbPos = byName.frame.extra;
 const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.024, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }), bulbPos.length);
 bulbPos.forEach(([x, y], i) => { const p = toLocal(x, y); bulbs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, .016)); bulbs.setColorAt(i, new THREE.Color(1, .8, .5)); });
 byName.frame.mesh.add(bulbs);
-// cheap glow for low-power mode (bloom is off there): a soft additive halo behind each bulb
+const BULB_SPEED = Math.PI * 2 / 2.4, BULB_STEP = Math.PI * 2 / 9; // one fade every 2.4 s, a wave every 9 bulbs
+// a soft additive halo behind each bulb, so its fade shows even on a small screen (stronger in low-power mode, where bloom is off)
 const halos = (() => {
   const c = T.makeCanvas(64, 64), g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.25, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
@@ -360,7 +361,7 @@ const halos = (() => {
   const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(.22, .22),
     new THREE.MeshBasicMaterial({ map: canvasTex(c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), bulbPos.length);
   bulbPos.forEach(([x, y], i) => { const p = toLocal(x, y); m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, .02)); m.setColorAt(i, new THREE.Color(1, .8, .5)); });
-  m.visible = false; byName.frame.mesh.add(m); return m;
+  byName.frame.mesh.add(m); return m;
 })();
 
 // ticket stub tucked on the frame
@@ -368,7 +369,7 @@ const halos = (() => {
   const pair = paperPair(T.drawTicket, ...T.TICKET_PX);
   const tw = .66, th = tw * T.TICKET_PX[1] / T.TICKET_PX[0];
   const t = new THREE.Mesh(new THREE.PlaneGeometry(tw, th), paperMat(pair));
-  t.position.set(1.12, -.42, .03); t.rotation.z = .16; t.castShadow = true;
+  t.position.set(1.12, -.42, .043); /* in front of the bulbs it covers */ t.rotation.z = .16; t.castShadow = true;
   byName.frame.mesh.add(t);
 }
 
@@ -499,7 +500,7 @@ function goLow() {
   low = true;
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1));
   for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = 0; t.dispose(); }
-  bloom.enabled = false; halos.visible = true;
+  bloom.enabled = false;
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   resize(); document.documentElement.dataset.low = '1';
 }
@@ -694,16 +695,17 @@ function frame() {
   updateConfetti(dt, time);
   updateFireworks(dt);
 
-  // marquee bulbs: chasing lights, all flash at midnight
+  // marquee bulbs: a wave of light runs round the arch, each bulb fading right down and coming back; all light up at midnight
   const flash = midnightDone ? Math.max(0, 1 - (tOpen - MIDNIGHT) / 1.5) : 0;
   const col = new THREE.Color();
   for (let i = 0; i < bulbPos.length; i++) {
-    const chase = (Math.sin(time * 5 - i * .9) + 1) / 2;
-    const k = 1.5 + chase * 1.4 + flash * 2.2; // kept low: bright bulbs washed out the stage
-    bulbs.setColorAt(i, col.setRGB(1 * k, .78 * k, .45 * k));
-    if (low) halos.setColorAt(i, col.multiplyScalar(.22));
+    const wave = reduceMotion ? .7 : (Math.sin(time * BULB_SPEED - i * BULB_STEP) + 1) / 2;
+    const k = Math.max(.22 + 2.3 * wave * wave, flash * 2.8); // low peak: bright bulbs washed out the stage
+    const warm = Math.min(1, k / 1.6); // fades through amber, like a real filament
+    bulbs.setColorAt(i, col.setRGB(k, (.42 + .36 * warm) * k, (.1 + .35 * warm) * k));
+    halos.setColorAt(i, col.multiplyScalar(low ? .22 : .1));
   }
-  bulbs.instanceColor.needsUpdate = true; if (low) halos.instanceColor.needsUpdate = true;
+  bulbs.instanceColor.needsUpdate = halos.instanceColor.needsUpdate = true;
 
   // paper breathes a little once open; camera follows the finger a touch
   if (state === 'opening' && tOpen > TL.layer0 + NL * TL.layerGap + TL.layerDur) LAYERS.forEach((L, i) => { L.pivot.rotation.x += Math.sin(time * 1.3 + i) * .006; });
