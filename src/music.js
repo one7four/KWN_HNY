@@ -67,7 +67,7 @@ export class MusicBox {
     const total = (t - c.currentTime) * 1000;
     this.timer = setTimeout(() => this.on && this.schedule(), total + 1200);
   }
-  pop() { // soft pop for the paper popper; the stage fireworks are silent
+  pop() { // soft firework pop
     if (!this.on) return;
     const c = this.ctx, t = c.currentTime, len = c.sampleRate * .5, b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);

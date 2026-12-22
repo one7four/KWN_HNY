@@ -409,6 +409,7 @@ function burst(x, y, z) {
     fwSpawn(x, y, z, Math.cos(a) * s * r, Math.sin(a) * s * r, u * s, col, 1.7 + Math.random() * .8, .12 + Math.random() * .05, 1);
   }
   for (let i = 0; i < 3; i++) fwSpawn(x, y, z, 0, 0, 0, [.5, .4, .26], .22, .5 - i * .1, 2); // soft warm pop; these add up, so keep them few and dim
+  music.pop();
 }
 function rocket(tx, ty, tz) {
   const x0 = tx + (Math.random() - .5) * .4, y0 = .3, dur = 1.1 + Math.random() * .3;
