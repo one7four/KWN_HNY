@@ -11,7 +11,7 @@ import * as T from './textures.js';
 import { MusicBox } from './music.js';
 import { SHOP } from './shop.js';
 import { startDeco } from './deco2d.js';
-import { BAKERY } from './theme.js';
+import { BAKERY, CAKE_STYLE } from './theme.js';
 
 const $ = id => document.getElementById(id);
 const clamp01 = x => Math.min(1, Math.max(0, x));
@@ -315,11 +315,15 @@ const hands = {};
   hands.s = mk(R * .9, .007, new THREE.MeshStandardMaterial({ color: 0xc92127, roughness: .5 }), .024);
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .012, 20), gold); cap.rotation.x = Math.PI / 2; cap.position.set(centre.x, centre.y, .03);
   byName.clock.mesh.add(cap); void dark;
-  if (BAKERY) { hands.h.visible = hands.m.visible = hands.s.visible = cap.visible = false; }
+  if (BAKERY && CAKE_STYLE === 'tiered') { hands.h.visible = hands.m.visible = hands.s.visible = cap.visible = false; }
+  if (BAKERY && CAKE_STYLE === 'clock') { // chocolate hands on the frosting, cherry-red second hand
+    const choc = new THREE.MeshStandardMaterial({ color: 0x3b1d12, roughness: .45 });
+    hands.h.material = hands.m.material = cap.material = choc;
+  }
 }
 // bakery variant: candle flames (light one per countdown number, flare at midnight)
 const flames = [];
-if (BAKERY) {
+if (BAKERY && CAKE_STYLE === 'tiered') {
   const c = T.makeCanvas(64, 96), g = c.getContext('2d');
   const grad = g.createRadialGradient(32, 62, 2, 32, 56, 34);
   grad.addColorStop(0, 'rgba(255,255,235,1)'); grad.addColorStop(.3, 'rgba(255,214,120,.95)'); grad.addColorStop(.65, 'rgba(255,130,40,.55)'); grad.addColorStop(1, 'rgba(255,90,20,0)');

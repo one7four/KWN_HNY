@@ -27,7 +27,7 @@ function pal(ctx, mode) {
   return { c: p, gold: goldGrad, mask };
 }
 
-import { BAKERY } from './theme.js';
+import { BAKERY, CAKE_STYLE } from './theme.js';
 
 export function makeCanvas(w = PX, h = PH) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
@@ -170,8 +170,73 @@ function drawCake(ctx, mode) {
     ctx.fillStyle = gold(cx + dx - 20, len - 20, cx + dx + 20, len + 20); star(ctx, cx + dx, len + 16, 19); ctx.fill();
   }
 }
+// cake clock (bakery variant): a round frosted cake seen from the front, standing on a gold cake stand
+function strawberry(ctx, x, y, s, a, mask) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(s, s);
+  ctx.fillStyle = mask ? MASK_PAPER : '#d42a33';
+  ctx.beginPath(); ctx.moveTo(0, 14); ctx.bezierCurveTo(-13, 6, -13, -9, -6, -10); ctx.quadraticCurveTo(0, -12, 6, -10); ctx.bezierCurveTo(13, -9, 13, 6, 0, 14); ctx.fill();
+  if (!mask) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.ellipse(-4, -4, 3, 5, -.4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#f7e08a'; for (const [sx, sy] of [[-5, 0], [0, -4], [5, 0], [-3, 6], [3, 6], [0, 2]]) { ctx.beginPath(); ctx.ellipse(sx, sy, .9, 1.5, 0, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#3f8a3a'; for (const k of [-1, 0, 1]) { ctx.beginPath(); ctx.ellipse(k * 5, -11, 5, 2.4, k * .6, 0, 7); ctx.fill(); } }
+  ctx.restore();
+}
+function cherry(ctx, x, y, s, a, mask) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(s, s);
+  if (!mask) { ctx.strokeStyle = '#4a7a2e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -7); ctx.quadraticCurveTo(3, -16, 9, -19); ctx.stroke(); }
+  ctx.fillStyle = mask ? MASK_PAPER : '#c4141f'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, 7); ctx.fill();
+  if (!mask) { ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.arc(-3, -3, 2.6, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+function drawCakeClock(ctx, mode) {
+  const { c, gold, mask } = pal(ctx, mode), { cx, cy, r } = CLOCK, H = PH;
+  const P = k => (mask ? MASK_PAPER : k);
+  // gold cake stand: plate, stem, foot (the lower part sits behind the 2027 sign)
+  ctx.fillStyle = gold(cx - 170, 0, cx + 170, 0);
+  ctx.beginPath(); ctx.ellipse(cx, cy + r + 30, 168, 14, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx - 16, cy + r + 36); ctx.lineTo(cx + 16, cy + r + 36); ctx.lineTo(cx + 30, H * .80 - 14); ctx.lineTo(cx - 30, H * .80 - 14); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx, H * .80 - 10, 92, 12, 0, 0, 7); ctx.fill();
+  // cake side (thickness) peeking below the face
+  ctx.fillStyle = P('#d9707b'); ctx.beginPath(); ctx.ellipse(cx, cy + 16, r + 30, r + 26, 0, 0, Math.PI); ctx.fill();
+  ctx.fillStyle = P('#d9858c'); for (let i = 0; i < 13; i++) { const a = Math.PI * (.08 + i * .07); ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (r + 27), cy + 16 + Math.sin(a) * (r + 23), 3, 0, 7); ctx.fill(); }
+  // pink buttercream rim
+  ctx.fillStyle = P('#eb8f97'); ctx.beginPath(); ctx.arc(cx, cy, r + 28, 0, 7); ctx.fill();
+  // white frosting top with spatula swirls
+  ctx.fillStyle = P('#fffaf0'); ctx.beginPath(); ctx.arc(cx, cy, r + 8, 0, 7); ctx.fill();
+  if (!mask) {
+    ctx.strokeStyle = 'rgba(210,190,160,.35)'; ctx.lineWidth = 2.2;
+    for (let i = 0; i < 9; i++) { const rr2 = 18 + i * 9; ctx.beginPath(); ctx.arc(cx + (i % 3 - 1) * 4, cy + (i % 2) * 3, rr2, .3 + i, 1.9 + i * 1.1); ctx.stroke(); }
+    const g = ctx.createRadialGradient(cx - 30, cy - 40, 10, cx, cy, r + 8); g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(230,200,170,.25)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r + 8, 0, 7); ctx.fill();
+  }
+  // piped shell border: two rows of little rosettes
+  for (let i = 0; i < 44; i++) {
+    const a = i / 44 * Math.PI * 2;
+    ctx.fillStyle = P(i % 2 ? '#f5b7bc' : '#e5808a'); ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (r + 18), cy + Math.sin(a) * (r + 18), 7.5, 0, 7); ctx.fill();
+    if (!mask) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (r + 18) - 2, cy + Math.sin(a) * (r + 18) - 2, 2.4, 0, 7); ctx.fill(); }
+  }
+  // sprinkles on the frosting (kept away from the centre where the hands turn)
+  const rnd = rng(7), cols = ['#c92127', '#d9a441', '#f2a0a8', '#8fc7e0'];
+  for (let i = 0; i < 46; i++) {
+    const a = rnd() * Math.PI * 2, d = 34 + rnd() * (r - 44);
+    ctx.save(); ctx.translate(cx + Math.cos(a) * d, cy + Math.sin(a) * d); ctx.rotate(rnd() * 6);
+    ctx.fillStyle = P(cols[i % 4]); rr(ctx, -4, -1.4, 8, 2.8, 1.4); ctx.fill(); ctx.restore();
+  }
+  // hour marks: strawberries at 12 / 3 / 6 / 9, cherries in between
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2 - Math.PI / 2, x = cx + Math.cos(a) * (r + 18), y = cy + Math.sin(a) * (r + 18);
+    if (i % 3 === 0) strawberry(ctx, x, y, i === 0 ? 1.6 : 1.35, a + Math.PI / 2, mask); else cherry(ctx, x, y, 1.2, a + Math.PI / 2 + .3, mask);
+  }
+  ctx.fillStyle = c.redD; text(ctx, 'KIATWATTANA', cx, cy + r * .45, '13px "Josefin Sans"');
+  // hanging star cookies (sugar cookies with white icing)
+  for (const [dx, len] of [[-235, 150], [-190, 230], [190, 210], [240, 130]]) {
+    ctx.strokeStyle = mask ? MASK_PAPER : 'rgba(244,232,207,.7)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(cx + dx, 0); ctx.lineTo(cx + dx, len); ctx.stroke();
+    ctx.fillStyle = P('#d9a35a'); star(ctx, cx + dx, len + 16, 21); ctx.fill();
+    if (!mask) { ctx.strokeStyle = '#fff6e6'; ctx.lineWidth = 2.5; star(ctx, cx + dx, len + 16, 15); ctx.stroke();
+      ctx.fillStyle = '#c92127'; ctx.beginPath(); ctx.arc(cx + dx, len + 16, 3, 0, 7); ctx.fill(); }
+  }
+}
 export function drawClock(ctx, mode) {
-  if (BAKERY) return drawCake(ctx, mode);
+  if (BAKERY) return CAKE_STYLE === 'clock' ? drawCakeClock(ctx, mode) : drawCake(ctx, mode);
   const { c, gold, mask } = pal(ctx, mode), { cx, cy, r } = CLOCK, H = PH;
   // tower body (deco stepped)
   const steps = [[150, cy + r * .55, H * .80], [118, cy + r * .9, H * .80], [96, cy - r * .2, cy + r]];
