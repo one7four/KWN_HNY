@@ -69,8 +69,8 @@ function fillInfo() {
   // address: break only between its parts (never inside อำเภอเมือง…)
   if (isTodo(SHOP.address)) setText($('addr'), SHOP.address);
   else SHOP.address.split(' ').forEach((w, i) => { const sp = document.createElement('span'); sp.className = 'nw'; sp.textContent = w; $('addr').append(...(i ? [' ', sp] : [sp])); });
-  $('hours').innerHTML = '<span></span> <span class="sep" aria-hidden="true">|</span> โทร <span></span>';
-  const hs = $('hours').querySelectorAll('span:not(.sep)'); setText(hs[0], SHOP.hours); setText(hs[1], SHOP.phone);
+  $('hours').innerHTML = '<span></span><br>โทร <span></span>';
+  const hs = $('hours').querySelectorAll('span'); setText(hs[0], SHOP.hours); setText(hs[1], SHOP.phone);
   const link = (el, url) => { el.href = clean(url); if (isTodo(url)) el.classList.add('todo'); };
   // no LINE link yet → the first button goes to the shop's Facebook page instead
   if (isTodo(SHOP.lineUrl) && SHOP.facebookUrl) {

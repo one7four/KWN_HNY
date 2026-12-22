@@ -20,6 +20,6 @@ export const SHOP = {
   facebookUrl: 'https://www.facebook.com/share/1AAdGsznkf/',
   phone: '091-026-6949',
   address: '377 ถ.โกสีย์ ตำบลปากน้ำโพ อำเภอเมืองนครสวรรค์ นครสวรรค์ 60000',
-  hours: 'เปิด 07:00–18:00 น.',
+  hours: 'เปิด จันทร์–เสาร์ 07:00–18:00 น.',
   mapUrl: 'https://maps.google.com/maps/place//data=!4m2!3m1!1s0x30e04f117118116f:0x76cc1655212a2878?entry=s&hl=th',
 };
