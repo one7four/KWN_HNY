@@ -593,7 +593,7 @@ export function drawNoteB(ctx, mode) { // near panel: thanks
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = c.ink; text(ctx, 'ขอบคุณที่อุดหนุนกันมาตลอดปี', W / 2, H * .30, '68px Sarabun', W - 110);
   text(ctx, 'ขอให้ร่ำรวย สุขภาพแข็งแรง', W / 2, H * .53, '600 68px Sarabun', W - 120);
-  ctx.fillStyle = c.redD; text(ctx, '— ร้านเกียรติวัฒนา นครสวรรค์ —', W / 2, H * .77, '600 40px Sarabun', W - 160);
+  ctx.fillStyle = c.redD; text(ctx, '— หจก. เกียรติวัฒนานครสวรรค์ —', W / 2, H * .77, '600 40px Sarabun', W - 160);
 }
 
 /* back of the folded note: what you see while it is closed or standing up */

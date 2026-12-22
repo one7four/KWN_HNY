@@ -133,7 +133,7 @@ main{margin-top:-10px;--perf:radial-gradient(circle at 10px 0,transparent 6px,#0
 .lk:focus-visible{outline:2px solid var(--red);outline-offset:-2px}
 .addr,.hours{font-size:14px;color:var(--muted);text-align:center;margin-top:8px;text-wrap:balance}
 .addr{margin-top:16px}
-.addr .nw{white-space:nowrap}
+.addr .nw,.sign .nw{white-space:nowrap}
 .hours .sep{opacity:.4;margin:0 4px}
 .todo{text-decoration:underline dotted var(--red);text-underline-offset:4px}
 main footer{position:relative;z-index:1;text-align:center;color:var(--muted);font-size:12px;padding:40px 16px calc(env(safe-area-inset-bottom,0px) + 28px)}

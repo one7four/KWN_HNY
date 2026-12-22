@@ -30,7 +30,7 @@ function setText(el, v) { el.textContent = clean(v); if (isTodo(v)) el.classList
 const NO_BREAK = ['ไว้วางใจ', 'เบเกอรี่', 'ทุกออเดอร์', 'ขนมอบ', 'ออกมา', 'ทุกถาด', 'วัตถุดิบ', 'กำลังใจ', 'ครอบครัว', 'สุขภาพ', 'แข็งแรง', 'รุ่งเรือง', 'ความสุข', 'ตลอดทั้งปี', 'เหมือนเดิม', 'นครสวรรค์'];
 function fillInfo() {
   $('letterTo').textContent = SHOP.letterTo;
-  $('signoff').innerHTML = SHOP.signoff.split('\n').map(x => x.replace(/[<>&]/g, '')).join('<br>');
+  $('signoff').innerHTML = SHOP.signoff.split('\n').map(x => `<span class="nw">${x.replace(/[<>&]/g, '')}</span>`).join('<br>');
   // letter: every grapheme gets its own span so the layout is fixed before the "writing" starts
   const seg = window.Intl?.Segmenter ? new Intl.Segmenter('th', { granularity: 'grapheme' }) : null;
   const split = t => (seg ? [...seg.segment(t)].map(x => x.segment) : [...t]);
@@ -173,7 +173,7 @@ try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 } catch (e) {
   document.body.classList.add('flat');
-  $('stage').innerHTML = '<div class="flatmsg"><h1>Happy New Year 2027</h1><p>สวัสดีปีใหม่ 2570<br>จากร้านเกียรติวัฒนา นครสวรรค์</p></div>';
+  $('stage').innerHTML = '<div class="flatmsg"><h1>Happy New Year 2027</h1><p>สวัสดีปีใหม่ 2570<br>จาก หจก. เกียรติวัฒนานครสวรรค์</p></div>';
   throw e;
 }
 const mobile = Math.min(innerWidth, innerHeight) < 600;
