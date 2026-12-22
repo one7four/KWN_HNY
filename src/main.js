@@ -407,7 +407,7 @@ function burst(x, y, z) {
     const col = (i % 4 ? c : c2).map(v => v * hdr);
     fwSpawn(x, y, z, Math.cos(a) * s * r, Math.sin(a) * s * r, u * s, col, 1.7 + Math.random() * .8, .12 + Math.random() * .05, 1);
   }
-  for (let i = 0; i < 14; i++) fwSpawn(x, y, z, 0, 0, 0, [5, 4.4, 3.2], .16 + i * .005, .9 - i * .045, 2); // flash
+  for (let i = 0; i < 3; i++) fwSpawn(x, y, z, 0, 0, 0, [.5, .4, .26], .22, .5 - i * .1, 2); // soft warm pop; these add up, so keep them few and dim
   music.pop();
 }
 function rocket(tx, ty, tz) {
@@ -422,7 +422,9 @@ function updateFireworks(dt) {
     if (k === 1) { fw.vel[j] *= .982; fw.vel[j + 2] *= .982; fw.vel[j + 1] = fw.vel[j + 1] * .982 - .5 * dt; }
     fw.pos[j] += fw.vel[j] * dt; fw.pos[j + 1] += fw.vel[j + 1] * dt; fw.pos[j + 2] += fw.vel[j + 2] * dt;
     const lr = fw.life[i] / fw.max[i];
-    fw.alpha[i] = k === 1 ? Math.min(1, lr * 1.6) * (.75 + .25 * Math.sin(fw.life[i] * 40 + i)) : k === 2 ? lr : 1;
+    // a new burst has every spark stacked on one spot, which adds up to a white glare: bring them up as they spread
+    const age = fw.max[i] - fw.life[i], spread = fw.max[i] > 1 ? Math.min(1, (age / .5) ** 2) : 1;
+    fw.alpha[i] = k === 1 ? spread * Math.min(1, lr * 1.6) * (.75 + .25 * Math.sin(fw.life[i] * 40 + i)) : k === 2 ? lr : 1;
     if (k === 3) { // rocket: leave a sparkle trail, explode when spent
       if (Math.random() < .7) fwSpawn(fw.pos[j], fw.pos[j + 1], fw.pos[j + 2], (Math.random() - .5) * .08, -.15, 0, [3, 2.2, 1.2], .5, .04, 1);
       if (fw.life[i] <= 0) burst(fw.pos[j], fw.pos[j + 1], fw.pos[j + 2]);
