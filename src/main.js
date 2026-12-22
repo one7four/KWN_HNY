@@ -27,7 +27,7 @@ const isTodo = v => typeof v === 'string' && v.startsWith('[');
 const clean = v => (isTodo(v) ? v.replace(/[\[\]]/g, '') : v);
 function setText(el, v) { el.textContent = clean(v); if (isTodo(v)) el.classList.add('todo'); }
 // words the browser must never split across lines (loanwords and compounds it gets wrong)
-const NO_BREAK = ['ไว้วางใจ', 'เบเกอรี่', 'ทุกออเดอร์', 'ขนมอบ', 'ออกมา', 'ทุกถาด', 'วัตถุดิบ', 'กำลังใจ', 'ครอบครัว', 'สุขภาพ', 'แข็งแรง', 'รุ่งเรือง', 'ความสุข', 'ตลอดทั้งปี', 'เหมือนเดิม', 'นครสวรรค์'];
+const NO_BREAK = ['ไว้วางใจ', 'เบเกอรี่', 'ทุกออเดอร์', 'ขนมอบ', 'ออกมา', 'ทุกถาด', 'วัตถุดิบ', 'กำลังใจ', 'ครอบครัว', 'สุขภาพแข็งแรง', 'สุขภาพ', 'แข็งแรง', 'รุ่งเรือง', 'ความสุข', 'ตลอดทั้งปี', 'เหมือนเดิม', 'นครสวรรค์', 'อุปกรณ์', 'แพ็กเกจจิ้ง', 'เกียรติวัฒนา', 'สำคัญ', 'ราบรื่น', 'เติบโต', 'คัดสินค้า', 'คุณภาพ', 'และดูแลคุณ', 'มาตลอดปี\u00a02569', 'ของร้านเสมอ'];
 function fillInfo() {
   $('letterTo').textContent = SHOP.letterTo;
   $('signoff').innerHTML = SHOP.signoff.split('\n').map(x => `<span class="nw">${x.replace(/[<>&]/g, '')}</span>`).join('<br>');
