@@ -162,7 +162,7 @@ $('popper').addEventListener('click', popPopper);
 
 // draw paper art only after the fonts are in (Thai + deco fonts)
 await Promise.race([
-  Promise.all(['400 20px Limelight', '400 20px Chonburi', '400 20px Sarabun', '600 20px Sarabun', '400 20px "Josefin Sans"'].map(f => document.fonts.load(f, 'Aกข'))),
+  Promise.all(['400 20px Limelight', '700 20px Sarabun', '600 20px "Josefin Sans"', '400 20px Sarabun', '600 20px Sarabun', '400 20px "Josefin Sans"'].map(f => document.fonts.load(f, 'Aกข'))),
   new Promise(r => setTimeout(r, 5000)),
 ]).catch(() => {});
 

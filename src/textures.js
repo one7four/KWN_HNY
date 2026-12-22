@@ -509,7 +509,7 @@ export function drawFrame(ctx, mode) {
   ctx.fillStyle = gold(px, 0, px + pw, 0); rr(ctx, px, py, pw, ph, 8); ctx.fill();
   ctx.fillStyle = c.creamL; rr(ctx, px + 5, py + 5, pw - 10, ph - 10, 5); ctx.fill();
   ctx.fillStyle = c.redD; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  spaced(ctx, 'KIATWATTANA PRESENTS', W / 2, py + ph / 2 + 2, '17px Limelight', 4);
+  spaced(ctx, 'KIATWATTANA PRESENTS', W / 2, py + ph / 2 + 2, '600 18px "Josefin Sans"', 4);
   // bottom headline
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = mask ? MASK_PAPER : C.redDD; text(ctx, 'HAPPY NEW YEAR', W / 2 + 4, H * .885 + 4, '74px Limelight', W - 140);
@@ -536,7 +536,7 @@ export function drawTicket(ctx, mode) {
   ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.moveTo(110, 20); ctx.lineTo(110, H - 20); ctx.stroke(); ctx.setLineDash([]);
   ctx.fillStyle = c.red; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.save(); ctx.translate(64, H / 2); ctx.rotate(-Math.PI / 2); text(ctx, 'Nº 2027', 0, 0, '20px "Josefin Sans"'); ctx.restore();
-  text(ctx, 'ADMIT ALL', 262, 62, '40px Limelight');
+  text(ctx, 'ADMIT ALL', 262, 62, '600 38px "Josefin Sans"');
   ctx.fillStyle = c.redD; text(ctx, 'GUESTS OF HONOUR', 262, 104, '17px "Josefin Sans"');
   ctx.fillStyle = gold(150, 0, 380, 0); ctx.fillRect(150, 124, 224, 3);
   ctx.fillStyle = c.ink; text(ctx, '31.12.2026 · MIDNIGHT', 262, 148, '16px "Josefin Sans"');
@@ -581,8 +581,8 @@ export function drawNoteA(ctx, mode) { // far panel: headline
   ctx.strokeStyle = gold(0, 0, W, 0); ctx.lineWidth = 5; ctx.strokeRect(22, 22, W - 44, H - 22);
   ctx.lineWidth = 1.5; ctx.strokeRect(34, 34, W - 68, H - 34);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = c.red; text(ctx, 'สวัสดีปีใหม่ 2570', W / 2, H * .44, '104px Chonburi', W - 120);
-  ctx.fillStyle = gold(W / 2 - 220, 0, W / 2 + 220, 0); spaced(ctx, 'HAPPY NEW YEAR 2027', W / 2, H * .78, '30px Limelight', 8);
+  ctx.fillStyle = c.red; text(ctx, 'สวัสดีปีใหม่ 2570', W / 2, H * .44, '700 100px Sarabun', W - 120);
+  ctx.fillStyle = c.redD; spaced(ctx, 'HAPPY NEW YEAR 2027', W / 2, H * .78, '600 32px "Josefin Sans"', 8);
 }
 export function drawNoteB(ctx, mode) { // near panel: thanks
   const { c, gold, mask } = pal(ctx, mode), [W, H] = NOTE_PX;
@@ -606,5 +606,5 @@ export function drawNoteBack(ctx, mode) {
   for (const [x, y] of [[60, 60], [W - 60, 60], [60, H - 60], [W - 60, H - 60]]) { star(ctx, x, y, 12); ctx.fill(); }
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = gold(W / 2 - 300, 0, W / 2 + 300, 0); spaced(ctx, 'A NOTE FOR YOU', W / 2, H * .42, '54px Limelight', 10);
-  ctx.fillStyle = c.creamL; text(ctx, 'จดหมายถึงคุณ', W / 2, H * .66, '40px Chonburi');
+  ctx.fillStyle = c.creamL; text(ctx, 'จดหมายถึงคุณ', W / 2, H * .66, '600 42px Sarabun');
 }
