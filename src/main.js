@@ -27,31 +27,37 @@ const isTodo = v => typeof v === 'string' && v.startsWith('[');
 const clean = v => (isTodo(v) ? v.replace(/[\[\]]/g, '') : v);
 function setText(el, v) { el.textContent = clean(v); if (isTodo(v)) el.classList.add('todo'); }
 // words the browser must never split across lines (loanwords and compounds it gets wrong)
-const NO_BREAK = ['ไว้วางใจ', 'เบเกอรี่', 'ทุกออเดอร์', 'ขนมอบ', 'ออกมา', 'ทุกถาด', 'วัตถุดิบ', 'กำลังใจ', 'ครอบครัว', 'สุขภาพแข็งแรง', 'สุขภาพ', 'แข็งแรง', 'รุ่งเรือง', 'ความสุข', 'ตลอดทั้งปี', 'เหมือนเดิม', 'นครสวรรค์', 'อุปกรณ์', 'แพ็กเกจจิ้ง', 'เกียรติวัฒนา', 'สำคัญ', 'ราบรื่น', 'เติบโต', 'คัดสินค้า', 'คุณภาพ', 'และดูแลคุณ', 'มาตลอดปี\u00a02569', 'ของร้านเสมอ'];
+const NO_BREAK = ['ไว้วางใจ', 'เบเกอรี่', 'ทุกออเดอร์', 'ขนมอบ', 'ออกมา', 'ทุกถาด', 'วัตถุดิบ', 'กำลังใจ', 'ครอบครัว', 'สุขภาพแข็งแรง', 'สุขภาพ', 'แข็งแรง', 'รุ่งเรือง', 'ความสุข', 'ตลอดทั้งปี', 'เหมือนเดิม', 'นครสวรรค์', 'อุปกรณ์', 'แพ็กเกจจิ้ง', 'เกียรติวัฒนา', 'สำคัญ', 'ที่ราบรื่น', 'เติบโต', 'คัดสินค้าคุณภาพ', 'คุณภาพ', 'และดูแลคุณ', 'มาตลอดปี\u00a02569', 'ของร้านเสมอ'];
 function fillInfo() {
   $('letterTo').textContent = SHOP.letterTo;
   $('signoff').innerHTML = SHOP.signoff.split('\n').map(x => `<span class="nw">${x.replace(/[<>&]/g, '')}</span>`).join('<br>');
   // letter: every grapheme gets its own span so the layout is fixed before the "writing" starts
   const seg = window.Intl?.Segmenter ? new Intl.Segmenter('th', { granularity: 'grapheme' }) : null;
   const split = t => (seg ? [...seg.segment(t)].map(x => x.segment) : [...t]);
-  // Thai has no spaces between words, so the browser may break inside a phrase (ความ|สุข).
-  // Short phrases between spaces are kept on one line; lines then break only at the spaces.
+  // Thai has no spaces between words. Safari cannot find the words once every letter is its own span, so it never
+  // broke long phrases and they ran off the screen. Find the words here and put a <wbr> between them: every browser
+  // then breaks at the same places, and never inside a word.
+  const wseg = window.Intl?.Segmenter ? new Intl.Segmenter('th', { granularity: 'word' }) : null;
+  const words = t => (wseg ? [...wseg.segment(t)].map(x => x.segment) : t ? [t] : []);
   const g = t => { const sp = document.createElement('span'); sp.className = 'g'; sp.textContent = t; return sp; };
   for (const para of SHOP.letter) {
     const p = document.createElement('p');
     para.split(' ').forEach((phrase, i) => {
       if (i) p.append(g(' '));
       const ph = document.createElement('span'); ph.className = 'ph'; 
-      // inside a long phrase, never split loanwords the Thai dictionary doesn't know (เบเก|อรี่)
+      const addWord = t => {
+        const w = document.createElement('span'); w.className = 'keep';
+        for (const c of split(t)) w.append(g(c));
+        if (ph.childNodes.length) ph.append(document.createElement('wbr'));
+        ph.append(w);
+      };
       let rest = phrase;
       while (rest) {
         const hit = NO_BREAK.map(w => [rest.indexOf(w), w]).filter(([k]) => k >= 0).sort((x, y) => x[0] - y[0])[0];
         const head = hit ? rest.slice(0, hit[0]) : rest;
-        for (const c of split(head)) ph.append(g(c));
+        words(head).forEach(addWord);
         if (!hit) break;
-        const w = document.createElement('span'); w.className = 'keep';
-        for (const c of split(hit[1])) w.append(g(c));
-        ph.append(w); rest = rest.slice(hit[0] + hit[1].length);
+        addWord(hit[1]); rest = rest.slice(hit[0] + hit[1].length);
       }
       p.append(ph);
     });
@@ -113,9 +119,6 @@ function writeLetter() {
   timer = setTimeout(step, 400);
 }
 fillInfo();
-document.fonts.ready.then(() => document.querySelectorAll('.ink .ph.keep').forEach(ph => {
-  if (ph.getBoundingClientRect().width > ph.closest('p').clientWidth) ph.classList.remove('keep');
-}));
 startDeco($('bg2d'));
 // party popper on the holiday notice: the string is pulled, it snaps, a little confetti bursts out.
 // Plays once when the notice scrolls in, and again whenever it is tapped.
