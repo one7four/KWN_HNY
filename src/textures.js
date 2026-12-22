@@ -27,6 +27,8 @@ function pal(ctx, mode) {
   return { c: p, gold: goldGrad, mask };
 }
 
+import { BAKERY } from './theme.js';
+
 export function makeCanvas(w = PX, h = PH) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; return c;
 }
@@ -125,7 +127,51 @@ export function drawSky(ctx, mode) {
 
 /* ============ 2. CLOCK TOWER ============ */
 export const CLOCK = { cx: PX / 2, cy: PH * .49, r: 96 };
+// cake (bakery variant): 3 tiers, frosting drips, ribbon, 5 candles on top
+export const CAKE = { cx: PX / 2, top: PH * .415, candleY: PH * .415 - 58, candles: [-64, -32, 0, 32, 64] };
+function drawCake(ctx, mode) {
+  const { c, gold, mask } = pal(ctx, mode), H = PH, cx = CAKE.cx, base = H * .80;
+  const tiers = [[340, base - 116, 116], [262, base - 116 - 92, 92], [184, CAKE.top, base - 116 - 92 - CAKE.top]];
+  const cream = mask ? MASK_PAPER : '#fbf1dc', creamS = mask ? MASK_PAPER : '#e9d3a6';
+  for (const [w, y, h] of tiers) {
+    const x = cx - w / 2;
+    // sponge body with a soft side shade
+    ctx.fillStyle = c.creamL; rr(ctx, x, y, w, h, 10); ctx.fill();
+    if (!mask) { const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, 'rgba(160,110,60,.28)'); g.addColorStop(.25, 'rgba(255,255,255,0)'); g.addColorStop(.8, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(160,110,60,.3)'); ctx.fillStyle = g; rr(ctx, x, y, w, h, 10); ctx.fill(); }
+    // red ribbon with gold pearls
+    const by = y + h * .58;
+    ctx.fillStyle = c.red; ctx.fillRect(x, by, w, 16);
+    ctx.fillStyle = gold(x, 0, x + w, 0); ctx.fillRect(x, by - 3, w, 3); ctx.fillRect(x, by + 16, w, 3);
+    for (let px = x + 14; px < x + w - 8; px += 22) { ctx.beginPath(); ctx.arc(px, by + 8, 3.4, 0, 7); ctx.fill(); }
+    // frosting cap with drips
+    ctx.fillStyle = cream; ctx.beginPath(); ctx.moveTo(x - 4, y + 8); ctx.quadraticCurveTo(x - 4, y - 6, x + 10, y - 6); ctx.lineTo(x + w - 10, y - 6); ctx.quadraticCurveTo(x + w + 4, y - 6, x + w + 4, y + 8);
+    const n = Math.round(w / 34);
+    for (let i = n; i >= 0; i--) { const px = x + (w / n) * i, d = 14 + ((i * 37) % 5) * 5; ctx.lineTo(px + 6, y + 10); ctx.quadraticCurveTo(px, y + 10 + d * 1.6, px - 6, y + 10); }
+    ctx.closePath(); ctx.fill();
+    if (!mask) { ctx.strokeStyle = creamS; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 8, y - 2); ctx.lineTo(x + w - 8, y - 2); ctx.stroke(); }
+  }
+  // shop name on the top tier
+  ctx.fillStyle = c.redD; text(ctx, 'KIATWATTANA', cx, CAKE.top + 30, '13px "Josefin Sans"');
+  // plate
+  ctx.fillStyle = gold(cx - 200, 0, cx + 200, 0); rr(ctx, cx - 200, base - 6, 400, 12, 6); ctx.fill();
+  // candles (flames are 3D sprites added in main.js)
+  for (const dx of CAKE.candles) {
+    const x = cx + dx, y0 = CAKE.top - 4, y1 = CAKE.candleY;
+    ctx.fillStyle = c.creamL; rr(ctx, x - 6, y1, 12, y0 - y1, 3); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.rect(x - 6, y1, 12, y0 - y1); ctx.clip(); ctx.strokeStyle = mask ? MASK_PAPER : C.red; ctx.lineWidth = 4;
+    for (let k = -2; k < 8; k++) { ctx.beginPath(); ctx.moveTo(x - 8, y1 + k * 12); ctx.lineTo(x + 8, y1 + k * 12 - 10); ctx.stroke(); }
+    ctx.restore();
+    ctx.strokeStyle = mask ? MASK_PAPER : '#3a2418'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x + 1, y1 - 9); ctx.stroke();
+  }
+  // hanging gold stars on strings (same as the clock version)
+  for (const [dx, len] of [[-235, 150], [-190, 230], [190, 210], [240, 130]]) {
+    ctx.strokeStyle = mask ? MASK_PAPER : 'rgba(244,232,207,.7)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(cx + dx, 0); ctx.lineTo(cx + dx, len); ctx.stroke();
+    ctx.fillStyle = gold(cx + dx - 20, len - 20, cx + dx + 20, len + 20); star(ctx, cx + dx, len + 16, 19); ctx.fill();
+  }
+}
 export function drawClock(ctx, mode) {
+  if (BAKERY) return drawCake(ctx, mode);
   const { c, gold, mask } = pal(ctx, mode), { cx, cy, r } = CLOCK, H = PH;
   // tower body (deco stepped)
   const steps = [[150, cy + r * .55, H * .80], [118, cy + r * .9, H * .80], [96, cy - r * .2, cy + r]];
@@ -196,7 +242,24 @@ export function drawProps(ctx, mode) {
     for (let i = 0; i < 7; i++) { ctx.beginPath(); ctx.arc(-10 + (i * 7) % 20, -135 - i * 8, 2.2, 0, 7); ctx.fill(); }
     ctx.restore();
   };
-  glass(cx - 330, .18); glass(cx + 330, -.18);
+  const cupcake = (x, tilt) => {
+    ctx.save(); ctx.translate(x, H * .80); ctx.rotate(tilt); ctx.scale(1.35, 1.35);
+    // pleated gold-foil wrapper
+    ctx.fillStyle = gold(-40, -70, 40, 0); ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(30, 0); ctx.lineTo(40, -66); ctx.lineTo(-40, -66); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = mask ? MASK_PAPER : 'rgba(120,70,20,.45)'; ctx.lineWidth = 2;
+    for (let i = -3; i <= 3; i++) { ctx.beginPath(); ctx.moveTo(i * 9, -2); ctx.lineTo(i * 11.5, -64); ctx.stroke(); }
+    // frosting swirl
+    ctx.fillStyle = mask ? MASK_PAPER : '#fbf1dc';
+    for (const [w, y] of [[48, -74], [38, -94], [26, -112], [13, -126]]) { ctx.beginPath(); ctx.ellipse(0, y, w, 15, 0, 0, 7); ctx.fill(); }
+    if (!mask) { ctx.strokeStyle = 'rgba(201,172,122,.8)'; ctx.lineWidth = 2; for (const [w, y] of [[48, -74], [38, -94], [26, -112]]) { ctx.beginPath(); ctx.ellipse(0, y + 2, w - 3, 12, 0, .15, Math.PI - .15); ctx.stroke(); } }
+    // sprinkles + cherry
+    const sp = ['#c92127', '#d9a441', '#8f141a'];
+    for (let i = 0; i < 14; i++) { ctx.fillStyle = mask ? MASK_PAPER : sp[i % 3]; ctx.save(); ctx.translate(-34 + (i * 29) % 68, -82 - ((i * 17) % 40)); ctx.rotate(i); ctx.fillRect(-4, -1.5, 8, 3); ctx.restore(); }
+    ctx.fillStyle = c.red; ctx.beginPath(); ctx.arc(0, -144, 12, 0, 7); ctx.fill();
+    if (!mask) { ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.arc(-4, -148, 3.5, 0, 7); ctx.fill(); ctx.strokeStyle = '#3a2418'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(0, -155); ctx.quadraticCurveTo(6, -172, 16, -176); ctx.stroke(); }
+    ctx.restore();
+  };
+  if (BAKERY) { cupcake(cx - 330, .1); cupcake(cx + 330, -.1); } else { glass(cx - 330, .18); glass(cx + 330, -.18); }
   // little sparkles where the glasses meet the sky
   ctx.fillStyle = gold(0, 0, W, H);
   for (const [x, y, s] of [[cx - 300, H * .40, 14], [cx + 300, H * .42, 12], [cx - 380, H * .5, 8], [cx + 385, H * .52, 9]]) { sparkle(ctx, x, y, s); ctx.fill(); }

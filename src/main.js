@@ -11,6 +11,7 @@ import * as T from './textures.js';
 import { MusicBox } from './music.js';
 import { SHOP } from './shop.js';
 import { startDeco } from './deco2d.js';
+import { BAKERY } from './theme.js';
 
 const $ = id => document.getElementById(id);
 const clamp01 = x => Math.min(1, Math.max(0, x));
@@ -314,6 +315,32 @@ const hands = {};
   hands.s = mk(R * .9, .007, new THREE.MeshStandardMaterial({ color: 0xc92127, roughness: .5 }), .024);
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .012, 20), gold); cap.rotation.x = Math.PI / 2; cap.position.set(centre.x, centre.y, .03);
   byName.clock.mesh.add(cap); void dark;
+  if (BAKERY) { hands.h.visible = hands.m.visible = hands.s.visible = cap.visible = false; }
+}
+// bakery variant: candle flames (light one per countdown number, flare at midnight)
+const flames = [];
+if (BAKERY) {
+  const c = T.makeCanvas(64, 96), g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 62, 2, 32, 56, 34);
+  grad.addColorStop(0, 'rgba(255,255,235,1)'); grad.addColorStop(.3, 'rgba(255,214,120,.95)'); grad.addColorStop(.65, 'rgba(255,130,40,.55)'); grad.addColorStop(1, 'rgba(255,90,20,0)');
+  g.fillStyle = grad; g.beginPath(); g.moveTo(32, 2); g.bezierCurveTo(50, 40, 60, 60, 32, 94); g.bezierCurveTo(4, 60, 14, 40, 32, 2); g.fill();
+  const tex = canvasTex(c);
+  for (const dx of T.CAKE.candles) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(2.6, 2.0, 1.4), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, transparent: true, fog: false }));
+    const p = toLocal(T.CAKE.cx + dx, T.CAKE.candleY - 20); m.position.set(p.x, p.y, .03); m.scale.set(.001, .001, 1); m.visible = false;
+    m.renderOrder = 10; // draw after the (transparent) paper so the paper can't paint over the glow
+    byName.clock.mesh.add(m); flames.push(m);
+  }
+}
+function flamesAt(t) {
+  flames.forEach((f, i) => {
+    const lightT = TL.count + i * TL.step;                 // 5 → 1: one more candle each number
+    const k = easeBack(clamp01((t - lightT) / .35));
+    const flare = 1 + .6 * Math.max(0, 1 - Math.abs(t - MIDNIGHT - .4) / .8);
+    const flick = 1 + .12 * Math.sin(time * 13 + i * 2.1) + .06 * Math.sin(time * 29 + i);
+    f.scale.set(.08 * k * flare * (2 - flick), .14 * k * flare * flick, 1);
+    f.rotation.z = .08 * Math.sin(time * 7 + i); f.visible = k > .01;
+  });
 }
 
 // marquee bulbs on the frame (HDR colours drive the bloom)
@@ -540,6 +567,7 @@ function applyTimeline(t) {
   openAmt = easeIO(win(t, .4, 2.6));
   viewAt(easeIO(win(t, 0, TL.cam)), easeIO(win(t, TL.slide[0], TL.unfold[0] + TL.unfold[1] - TL.slide[0])), camPos, camTgt);
   clockAt(t);
+  if (BAKERY) flamesAt(t);
   noteAt(t);
   stageLight.intensity = lerp(0, 7, easeIO(win(t, 1.2, 3)));
   glow.intensity = lerp(0, .6, win(t, 1.5, 3));
