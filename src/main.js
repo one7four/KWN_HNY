@@ -409,7 +409,6 @@ function burst(x, y, z) {
     fwSpawn(x, y, z, Math.cos(a) * s * r, Math.sin(a) * s * r, u * s, col, 1.7 + Math.random() * .8, .12 + Math.random() * .05, 1);
   }
   for (let i = 0; i < 3; i++) fwSpawn(x, y, z, 0, 0, 0, [.5, .4, .26], .22, .5 - i * .1, 2); // soft warm pop; these add up, so keep them few and dim
-  music.pop();
 }
 function rocket(tx, ty, tz) {
   const x0 = tx + (Math.random() - .5) * .4, y0 = .3, dur = 1.1 + Math.random() * .3;
@@ -701,7 +700,7 @@ function frame() {
   if (state === 'opening') {
     if (tOpen > TL.count && tOpen < MIDNIGHT) showCount(String(5 - Math.floor((tOpen - TL.count) / TL.step)));
     if (tOpen >= MIDNIGHT && !midnightDone) {
-      midnightDone = true; showCount('Happy New Year!', true); music.chime(3);
+      midnightDone = true; showCount('Happy New Year!', true);
       for (const x of [-1.6, 0, 1.6]) burst(x, 3.0 + Math.random() * .6, -2 - Math.random() * .6);
       if (!reduceMotion) for (let i = 0; i < (low ? 70 : mobile ? 160 : 240); i++) {
         const a = Math.random() * Math.PI * 2, s = .4 + Math.random() * 1.3;
