@@ -664,17 +664,19 @@ function showScrollHint() {
   if (scrolledDown || scrollY > 40) return;
   $('tapHint').hidden = true; $('scrollHint').hidden = false;
   hintBase = Math.round(innerHeight * .16);
-  if (!reduceMotion) glideTo(hintBase, 2600);
+  if (!reduceMotion && !$('after').matches(':hover')) glideTo(hintBase, 2600); // don't move a button the mouse is on
 }
-// slow, eased glide (the browser's 'smooth' scroll is too quick); any touch or wheel stops it
+// slow, eased glide (the browser's 'smooth' scroll is too quick); any touch, click, key or wheel stops it
 function glideTo(y, ms) {
   const y0 = scrollY, t0 = performance.now(); let stop = false;
-  const cancel = () => { stop = true; };
-  for (const ev of ['touchstart', 'wheel', 'keydown']) addEventListener(ev, cancel, { once: true, passive: true });
   const html = document.documentElement, prev = html.style.scrollBehavior; html.style.scrollBehavior = 'auto';
+  const cancel = () => { if (!stop) { stop = true; html.style.scrollBehavior = prev; } };
+  // pointerdown and click: a press on "อ่านจดหมาย" during the glide must win over it
+  for (const ev of ['touchstart', 'wheel', 'keydown', 'pointerdown', 'click']) addEventListener(ev, cancel, { once: true, passive: true, capture: true });
+  $('after').addEventListener('pointerenter', cancel, { once: true });
   const step = now => {
     const k = Math.min(1, (now - t0) / ms);
-    if (stop) { html.style.scrollBehavior = prev; return; }
+    if (stop) return;
     scrollTo(0, y0 + (y - y0) * easeIO(k));
     if (k < 1) requestAnimationFrame(step); else html.style.scrollBehavior = prev;
   };
