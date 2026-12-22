@@ -401,7 +401,7 @@ function fwSpawn(x, y, z, vx, vy, vz, col, life, size, kind) {
 }
 function burst(x, y, z) {
   const c = FW_COLS[Math.random() * FW_COLS.length | 0], c2 = FW_COLS[Math.random() * FW_COLS.length | 0];
-  const n = low ? 50 : mobile ? 90 : 140, sp = .85 + Math.random() * .45, hdr = low ? 1.15 : 3.2; // no bloom in low mode: keep colours instead of white blobs
+  const n = low ? 50 : mobile ? 90 : 140, sp = .85 + Math.random() * .45, hdr = low ? 1.15 : 2.0; // no bloom in low mode: keep colours instead of white blobs
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, s = sp * (.85 + Math.random() * .2), r = Math.sqrt(1 - u * u);
     const col = (i % 4 ? c : c2).map(v => v * hdr);
@@ -482,7 +482,7 @@ function unsettleCardConfetti() { // when the cover lifts, anything resting on i
 const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: renderer.capabilities.isWebGL2 ? 4 : 0 });
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .45, 2.6);
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .3, .3, 2.6);
 composer.addPass(bloom);
 const vignette = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, uAmt: { value: .55 } },
@@ -573,8 +573,8 @@ function applyTimeline(t) {
   clockAt(t);
   if (BAKERY) flamesAt(t);
   noteAt(t);
-  stageLight.intensity = lerp(0, 7, easeIO(win(t, 1.2, 3)));
-  glow.intensity = lerp(0, .6, win(t, 1.5, 3));
+  stageLight.intensity = lerp(0, 4.5, easeIO(win(t, 1.2, 3)));
+  glow.intensity = lerp(0, .35, win(t, 1.5, 3));
 }
 
 function openCard() {
@@ -697,7 +697,7 @@ function frame() {
   const col = new THREE.Color();
   for (let i = 0; i < bulbPos.length; i++) {
     const chase = (Math.sin(time * 5 - i * .9) + 1) / 2;
-    const k = 2.2 + chase * 3.6 + flash * 6;
+    const k = 1.5 + chase * 1.4 + flash * 2.2; // kept low: bright bulbs washed out the stage
     bulbs.setColorAt(i, col.setRGB(1 * k, .78 * k, .45 * k));
     if (low) halos.setColorAt(i, col.multiplyScalar(.22));
   }
