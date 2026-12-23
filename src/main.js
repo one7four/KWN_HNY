@@ -755,7 +755,8 @@ function resize() {
   fwMat.uniforms.uScale.value = h * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   const d = fitDist(...VIEWS.open.half); scene.fog.near = d + 3; scene.fog.far = d + 16;
 }
-addEventListener('resize', resize);
+// follows the canvas itself, not just the window: Safari can start this script before the stylesheet has given the canvas its size
+new ResizeObserver(() => { if (canvas.width !== Math.floor(canvas.clientWidth * renderer.getPixelRatio()) || canvas.height !== Math.floor(canvas.clientHeight * renderer.getPixelRatio())) resize(); }).observe(canvas);
 
 const clock = new THREE.Timer();
 let ambientAcc = 0, time = 0;
