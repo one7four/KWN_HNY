@@ -6,7 +6,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import * as T from './textures.js';
 import { MusicBox } from './music.js';
 import { SHOP } from './shop.js';
@@ -191,24 +192,40 @@ renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 
+// What the gold foil mirrors. The sheets stand upright and are seen from a little above, so they reflect what is in front
+// of and below them: a dark room with a few soft warm panels there. Turned slowly, a band of light glides over the gold.
+function glowRoom() {
+  const room = new THREE.Scene();
+  room.background = new THREE.Color(0x1a0d12);
+  const panel = (lon, lat, w, h, col, k) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide }));
+    m.position.setFromSphericalCoords(10, Math.PI / 2 - lat, lon); m.lookAt(0, 0, 0); room.add(m);
+  };
+  panel(0, -.3, 24, 9, 0xb06a30, .55);                                           // warm glow all along the front
+  for (const [lon, w, k] of [[-.62, 1.5, 3.2], [-.2, .8, 2.2], [.24, 1.7, 3.4], [.7, .9, 2.4]]) panel(lon, -.26, w, 11, 0xffd49a, k); // bright strips
+  panel(0, 1.25, 9, 7, 0xffe6c4, 1.5); panel(Math.PI, .5, 14, 5, 0x5a3a7a, .7);  // ceiling light for the table, violet sky behind
+  panel(Math.PI, .98, 16, 9, 0xe8a860, 1.1);                                     // lights the gold on the cover while the card lies shut
+  return room;
+}
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x150d10);
 scene.fog = new THREE.Fog(0x150d10, 12, 26);
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
-scene.environmentIntensity = .55;
+scene.environment = pmrem.fromScene(glowRoom(), .015).texture;
+scene.environmentIntensity = .8;
 
 const camera = new THREE.PerspectiveCamera(36, 1, .1, 80);
 
 /* ---------------- lights ---------------- */
-scene.add(new THREE.HemisphereLight(0xfff0dd, 0x2a1418, .55));
-const key = new THREE.DirectionalLight(0xffe2b8, 1.9);
+scene.add(new THREE.HemisphereLight(0xd9d2ff, 0x3a1a24, .75));
+const key = new THREE.DirectionalLight(0xffe9d2, 1.5);
 key.position.set(3.2, 7.5, 5.5); key.castShadow = true;
 key.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
 Object.assign(key.shadow.camera, { left: -4.5, right: 4.5, top: 4.5, bottom: -4.5, near: 1, far: 20 });
 key.shadow.bias = -.0004; key.shadow.normalBias = .02; key.shadow.radius = 4;
 scene.add(key);
-const stageLight = new THREE.SpotLight(0xffcf96, 0, 0, .5, .75, 1.3);
+const stageLight = new THREE.SpotLight(0xffdcb4, 0, 0, .5, .75, 1.3);
 stageLight.position.set(0, 3.4, 3.2); stageLight.target.position.set(0, .9, -.6);
 scene.add(stageLight, stageLight.target);
 const glow = new THREE.PointLight(0xffb36b, 0, 4, 1.6); glow.position.set(0, 1.6, 1.25); scene.add(glow);
@@ -229,24 +246,41 @@ function paperPair(draw, w = T.PX, h = T.PH) {
 function paperMat({ map, mask, glow }) {
   return new THREE.MeshStandardMaterial({ map, metalnessMap: mask, roughnessMap: mask, metalness: 1, roughness: 1, alphaTest: .5, ...(glow && { emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: .8 }) });
 }
-function paperMesh(pair, w, h) {
-  const g = new THREE.Group();
-  const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), paperMat(pair));
-  const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: pair.map, color: 0x6e5844, roughness: .9, alphaTest: .5, side: THREE.BackSide }));
-  back.position.z = -.007;
-  for (const m of [front, back]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
-  g.userData.front = front;
-  return g;
+const EDGE = new THREE.Color(0xe2c07a);
+// Front and paper edge in one mesh (one draw call): the same outline is repeated just behind the print in plain card colour,
+// which shows as a cut edge from the side and as the bare back while the piece is still folding up.
+function paperMesh(pair, w, h, thick = .014) {
+  const planes = [0, 1].slice(0, thick ? 2 : 1).map((k, i) => {
+    const g = new THREE.PlaneGeometry(w, h); g.translate(0, 0, -k * thick);
+    g.setAttribute('aEdge', new THREE.BufferAttribute(new Float32Array(4).fill(i ? 1 : 0), 1)); return g;
+  });
+  const mat = paperMat(pair);
+  if (thick) {
+    mat.side = THREE.DoubleSide;
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.uEdge = { value: EDGE };
+      sh.vertexShader = 'attribute float aEdge; varying float vEdge;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = aEdge;');
+      sh.fragmentShader = 'uniform vec3 uEdge; varying float vEdge;\n' + sh.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, uEdge, step(.5, vEdge));')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .9, step(.5, vEdge));')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - step(.5, vEdge);')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1. - step(.5, vEdge);');
+    };
+  }
+  const m = new THREE.Mesh(planes.length > 1 ? mergeGeometries(planes) : planes[0], mat);
+  m.castShadow = m.receiveShadow = true; return m;
 }
 
-function piece(draw, w, h) { // one flat sheet, w × h world units, with its own glow map
+// one flat sheet, w × h world units, with its own glow map. trim: width of the gold foil border round its outline, in canvas pixels
+function piece(draw, w, h, { trim = 0, thick = .014 } = {}) {
   const W = Math.round(w * S.U), H = Math.round(h * S.U), make = (mode, k = 1) => {
     const c = T.makeCanvas(Math.round(W * k), Math.round(H * k)), g = c.getContext('2d'); g.scale(k, k);
-    return [c, draw(g, mode, W, H)];
+    const extra = draw(g, mode, W, H);
+    return [trim ? S.foilTrim(c, mode, trim * k) : c, extra];
   };
   const [color, extra] = make('color'), [mask] = make('mask', .5), [glowC] = make('glow', .5);
-  const pair = { map: canvasTex(color), mask: canvasTex(mask, false), glow: canvasTex(glowC) };
-  const mesh = paperMesh(pair, w, h); mesh.userData = { ...mesh.userData, extra, W, H, w, h };
+  const mesh = paperMesh({ map: canvasTex(color), mask: canvasTex(mask, false), glow: canvasTex(glowC) }, w, h, thick);
+  mesh.userData = { extra, W, H, w, h };
   return mesh;
 }
 /* ---------------- table ---------------- */
@@ -274,6 +308,27 @@ const LID_Y = BASE_T + .075;           // height of the shut lid; the folded pie
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(BX * 2 - .04, BZ1 - BZ0 - .04), new THREE.MeshStandardMaterial({ map: canvasTex(fc), roughness: .5 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(0, BASE_T + .0008, (BZ0 + BZ1) / 2); floor.receiveShadow = true; scene.add(floor);
 }
+// polished tiles: a soft mirror image of the scene laid over the floor. It only adds light, and stays faint so it can't glare.
+const shine = new Reflector(new THREE.PlaneGeometry(BX * 2 - .12, BZ1 - BZ0 - .12), {
+  textureWidth: 384, textureHeight: 384, multisample: 0,
+  shader: {
+    name: 'FloorShine',
+    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, uAmt: { value: 0 } },
+    vertexShader: 'uniform mat4 textureMatrix; varying vec4 vP; varying vec2 vUv; void main(){ vUv=uv; vP=textureMatrix*vec4(position,1.); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    // blurred a little, more towards the viewer, like waxed tiles rather than glass; capped so no highlight comes back white
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uAmt; varying vec4 vP; varying vec2 vUv;
+      void main(){ vec2 p=vP.xy/vP.w; float r=mix(.007,.002,vUv.y); vec3 c=vec3(0.);
+        for(int i=0;i<12;i++){ float a=float(i)*2.4, q=sqrt(float(i)/12.); c+=min(texture2D(tDiffuse,p+vec2(cos(a),sin(a)*1.6)*q*r).rgb,vec3(1.)); }
+        vec2 e=smoothstep(0.,.04,vUv)*smoothstep(0.,.04,1.-vUv);
+        gl_FragColor=vec4(c/12.*uAmt*e.x*e.y,1.); }`,
+  },
+});
+shine.material.transparent = true; shine.material.blending = THREE.AdditiveBlending; shine.material.depthWrite = false;
+shine.rotation.x = -Math.PI / 2; shine.position.set(0, BASE_T + .0016, (BZ0 + BZ1) / 2); scene.add(shine);
+{ // the scene moves slowly, so the mirror image is redrawn every fourth frame only
+  const draw = shine.onBeforeRender; let n = 0;
+  shine.onBeforeRender = (...a) => { if (n++ % 4 === 0) draw.apply(shine, a); };
+}
 
 /* ---------------- greeting note (slides out, unfolds) ---------------- */
 const NW = 2.5, NH = NW * T.NOTE_PX[1] / T.NOTE_PX[0];
@@ -291,8 +346,8 @@ let notePanelB;
   bBack.rotation.x = Math.PI / 2; bBack.position.set(0, -.0045, NH / 2);
   notePanelB.add(b, bBack);
   // a snapshot of the shop, taped beside the greeting
-  const ph = piece(S.photo, .74, .5), tape = new THREE.Mesh(new THREE.PlaneGeometry(.2, .065), new THREE.MeshStandardMaterial({ color: 0xf2a0a8, roughness: .7, transparent: true, opacity: .85 }));
-  ph.children[1].visible = false; ph.rotation.set(-Math.PI / 2, 0, -.07); ph.position.set(.76, .011, NH * .54); note.add(ph);
+  const ph = piece(S.photo, .74, .5, { thick: 0 }), tape = new THREE.Mesh(new THREE.PlaneGeometry(.2, .065), new THREE.MeshStandardMaterial({ color: 0xf2a0a8, roughness: .7, transparent: true, opacity: .85 }));
+  ph.rotation.set(-Math.PI / 2, 0, -.07); ph.position.set(.76, .011, NH * .54); note.add(ph);
   tape.position.set(0, .25, .003); tape.rotation.z = .12; ph.add(tape);
 }
 
@@ -308,22 +363,32 @@ const onSheet = (mesh, px, py) => { const u = mesh.userData; return new THREE.Ve
 
 const lid = new THREE.Group(); scene.add(lid);
 {
-  const inside = piece(S.backdrop, CW, CH); inside.position.y = CH / 2; lid.add(inside);
-  inside.children[1].visible = false; // the printed cover replaces the plain paper back
-  const cov = piece(S.cover, CW, CH); cov.children[1].visible = false;
+  const inside = piece(S.backdrop, CW, CH, { thick: 0 }); inside.position.y = CH / 2; lid.add(inside);
+  const cov = piece(S.cover, CW, CH, { thick: 0 });
   cov.rotation.x = Math.PI; cov.position.set(0, CH / 2, -.012); lid.add(cov);
+  const orn = piece(S.ornaments, CW, 1.2); orn.position.set(0, CH - .66, .04); lid.add(orn);
 }
-const CREST_H = .66, crest = piece(S.crest, 1.3, CREST_H); crest.position.z = -.02; lid.add(crest);
-const sign = piece(S.sign, 1.72, .68); sign.position.set(0, 1.75, .075); lid.add(sign);
+const CREST_H = .66, crest = new THREE.Group(); lid.add(crest);
+{
+  const rays = piece(S.crestRays, 1.56, .78), loaf = piece(S.crest, 1.3, CREST_H);
+  rays.position.set(0, .06, -.05); loaf.position.z = -.018; crest.add(rays, loaf);
+}
+const sign = piece(S.sign, 1.72, .68, { thick: .03 }); sign.position.set(0, 1.75, .085); lid.add(sign);
+{ const words = piece(S.signText, 1.72, .68, { thick: .02 }); words.position.z = .032; sign.add(words); }
 
-standUp(piece(S.street, 3.1, 1.35), 0, -.93, .1);
-const tower = piece(S.tower, S.TOWER.w / S.U, S.TOWER.h / S.U); standUp(tower, 0, -.58, .25);
-standUp(piece(S.counter, .86, .5), 0, -.36, .4);
-const lampL = piece(S.lamp, .3, .95), lampR = piece(S.lamp, .3, .95);
+// the street, from the back to the front
+standUp(piece(S.skyline, 3.12, 1.22), 0, -1.07, .05);
+standUp(piece(S.street, 3.1, 1.0, { trim: 3 }), 0, -.93, .1);
+const cakeTower = piece(S.cakeTower, .66, 1.38, { trim: 3 }); standUp(cakeTower, -1.16, -.76, .18);
+const tower = piece(S.tower, S.TOWER.w / S.U, S.TOWER.h / S.U, { trim: 3, thick: .024 }); standUp(tower, 0, -.58, .25);
+standUp(piece(S.shop, .84, .46, { trim: 2 }), 1.12, -.6, .34);
+standUp(piece(S.counter, .86, .5, { trim: 2 }), 0, -.36, .4);
+standUp(piece(S.fence, 3.02, .36), 0, -.24, .45);
+const lampL = piece(S.lamp, .3, .95), lampR = lampL.clone();
 standUp(lampL, -1.47, .08, .5); standUp(lampR, 1.47, .08, .5);
-const bakerL = piece((g, m, W, H) => S.baker(g, m, W, H, 'whisk'), .42, .68), bakerR = piece((g, m, W, H) => S.baker(g, m, W, H, 'cupcake'), .42, .68);
+const bakerL = piece((g, m, W, H) => S.baker(g, m, W, H, 'whisk'), .42, .68, { trim: 2 }), bakerR = piece((g, m, W, H) => S.baker(g, m, W, H, 'cupcake'), .42, .68, { trim: 2 });
 const bakers = [bakerL, bakerR]; standUp(bakerL, -.66, .1, .6); standUp(bakerR, .68, .14, .6);
-standUp(piece(S.cornerL, .62, .62), -1.26, .32, .7); standUp(piece(S.cornerR, .58, .58), 1.28, .32, .7);
+standUp(piece(S.cornerL, .62, .62, { trim: 3 }), -1.26, .32, .7); standUp(piece(S.cornerR, .58, .58, { trim: 3 }), 1.28, .32, .7);
 
 // bakery wheel: the legs stand up with the street, the rim turns, the gondolas stay level
 const WHEEL = { x: 1.08, y: .98, r: .45 }, wheelSpin = new THREE.Group(), gondolas = [];
@@ -345,7 +410,7 @@ const digits = [];
     const g = new THREE.Group(); g.position.copy(root); scene.add(g);
     const top = new THREE.Vector3(x - root.x, y - .1, i * .012), s = new THREE.Mesh(new THREE.CylinderGeometry(.007, .007, top.length(), 6), stick);
     s.position.copy(top).multiplyScalar(.5); s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), top.clone().normalize()); s.castShadow = true;
-    const d = piece((c, m, W, H) => S.digit(c, m, W, H, ch), .27, .33); d.position.set(top.x, top.y + .1, top.z + .012); d.rotation.z = tilt;
+    const d = piece((c, m, W, H) => S.digit(c, m, W, H, ch), .27, .33, { trim: 3, thick: .02 }); d.position.set(top.x, top.y + .1, top.z + .012); d.rotation.z = tilt;
     g.add(s, d); digits.push(g);
   });
 }
@@ -392,13 +457,15 @@ function bulbString(parent, pts, size, tints) { // pts: Vector3[]; a wave of lig
 }
 const signBulbs = bulbString(sign, sign.userData.extra.map(([x, y]) => onSheet(sign, x, y).setZ(.014)), .02);
 const wheelBulbs = bulbString(wheelSpin, Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * WHEEL.r, Math.sin(a) * WHEEL.r, .014); }), .0125);
+const towerBulbs = bulbString(tower, tower.userData.extra.map(([x, y]) => onSheet(tower, x, y).setZ(.012)), .0135);
+const cakeBulbs = bulbString(cakeTower, cakeTower.userData.extra.map(([x, y]) => onSheet(cakeTower, x, y).setZ(.01)), .0115);
 const garland = new THREE.Group(); garland.position.set(0, BASE_T, .74); scene.add(garland);
 const garlandBulbs = (() => {
   const P = [[-1.56, .3], [-.78, .13], [0, .26], [.78, .13], [1.56, .3]].map(([x, y]) => new THREE.Vector3(x, y, 0)), curve = new THREE.CatmullRomCurve3(P);
   garland.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 60, .005, 5), new THREE.MeshStandardMaterial({ color: 0x2b3a22, roughness: .8 })));
   const post = new THREE.MeshStandardMaterial({ color: 0xc8955a, roughness: .6 });
   for (const [x, h] of [[-1.56, .32], [0, .28], [1.56, .32]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, h, 8), post); m.position.set(x, h / 2, 0); m.castShadow = true; garland.add(m); }
-  return bulbString(garland, curve.getSpacedPoints(30).map(p => p.setY(p.y - .022)), .021, [[1, .3, .25], [1, .8, .45], [1, .55, .62], [.6, .95, .7]]);
+  return bulbString(garland, curve.getSpacedPoints(30).map(p => p.setY(p.y - .022)), .021, [[1, .16, .12], [1, .62, .2], [1, .3, .42], [.25, .8, .42]]);
 })();
 const lampHalos = [lampL, lampR].map(l => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.55, .55), haloMat()); m.material.color.setRGB(.34, .22, .1); m.renderOrder = 10; m.position.copy(onSheet(l, 51, 48)).setZ(.02); l.add(m); return m; });
 
@@ -467,7 +534,7 @@ function launchRandom() { rocket((Math.random() - .5) * 4.2, 2.8 + Math.random()
 /* ---------------- confetti ---------------- */
 const CF = mobile ? 360 : 520;
 const cfMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(.065, .038),
-  new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: .55, roughness: .32 }), CF);
+  new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: .3, roughness: .55 }), CF);
 cfMesh.castShadow = true; cfMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(cfMesh);
 const CF_COLS = [0xc92127, 0xe5cea4, 0xd9a441, 0xf4e8cf, 0xe0464b, 0xd9a441].map(c => new THREE.Color(c));
 const cf = Array.from({ length: CF }, (_, i) => ({ p: new THREE.Vector3(0, -5, 0), v: new THREE.Vector3(), r: new THREE.Euler(), s: new THREE.Vector3(), live: false, landed: false, ph: Math.random() * 9 }));
@@ -529,7 +596,7 @@ function goLow() {
   low = true;
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1));
   for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = 0; t.dispose(); }
-  bloom.enabled = false;
+  bloom.enabled = false; shine.visible = false;
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   resize(); document.documentElement.dataset.low = '1';
 }
@@ -612,8 +679,9 @@ function applyTimeline(t) {
   viewAt(easeIO(win(t, 0, TL.cam)), easeIO(win(t, TL.slide[0], TL.unfold[0] + TL.unfold[1] - TL.slide[0])), camPos, camTgt);
   clockAt(t);
   noteAt(t);
-  stageLight.intensity = lerp(0, 4.5, easeIO(win(t, 1.2, 3)));
-  glow.intensity = lerp(0, .35, win(t, 1.5, 3));
+  stageLight.intensity = lerp(0, 3.2, easeIO(win(t, 1.2, 3)));
+  glow.intensity = lerp(0, .6, win(t, 1.5, 3));
+  shine.material.uniforms.uAmt.value = .4 * win(t, 1.6, 2);
 }
 
 function openCard() {
@@ -765,7 +833,10 @@ function frame() {
 
   // marquee bulbs: a wave of light runs round the sign, each bulb fading right down and coming back; all light up at midnight
   const flash = midnightDone ? Math.max(0, 1 - (tOpen - MIDNIGHT) / 1.5) : 0;
-  signBulbs(flash); wheelBulbs(flash, .7); garlandBulbs(flash);
+  signBulbs(flash); wheelBulbs(flash, .7); garlandBulbs(flash); towerBulbs(flash, .75); cakeBulbs(flash, .75);
+
+  // a soft band of light glides over the gold, a little more as the finger moves
+  if (!reduceMotion) scene.environmentRotation.y = Math.sin(time * .32) * .5 + pointerS.x * .25;
 
   // the camera follows the finger a touch
   pointerS.lerp(pointer, .05);
