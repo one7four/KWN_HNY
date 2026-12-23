@@ -589,8 +589,8 @@ export function drawNoteA(ctx, mode) { // far panel: headline
   ctx.strokeStyle = gold(0, 0, W, 0); ctx.lineWidth = 5; ctx.strokeRect(22, 22, W - 44, H - 22);
   ctx.lineWidth = 1.5; ctx.strokeRect(34, 34, W - 68, H - 34);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = c.red; text(ctx, 'สวัสดีปีใหม่ 2570', W / 2, H * .44, '700 100px Sarabun', W - 120);
-  ctx.fillStyle = c.redD; spaced(ctx, 'HAPPY NEW YEAR 2027', W / 2, H * .78, '600 32px "Josefin Sans"', 8);
+  ctx.fillStyle = c.red; text(ctx, 'สวัสดีปีใหม่ 2570', W * .345, H * .42, '700 100px Sarabun', W * .57);
+  ctx.fillStyle = c.redD; spaced(ctx, 'HAPPY NEW YEAR 2027', W * .345, H * .7, '600 30px "Josefin Sans"', 6);
 }
 export function drawNoteB(ctx, mode) { // near panel: thanks
   const { c, gold, mask } = pal(ctx, mode), [W, H] = NOTE_PX;

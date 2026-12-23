@@ -11,7 +11,7 @@ import * as T from './textures.js';
 import { MusicBox } from './music.js';
 import { SHOP } from './shop.js';
 import { startDeco } from './deco2d.js';
-import { BAKERY, CAKE_STYLE } from './theme.js';
+import * as S from './street.js';
 
 const $ = id => document.getElementById(id);
 const clamp01 = x => Math.min(1, Math.max(0, x));
@@ -226,8 +226,8 @@ function paperPair(draw, w = T.PX, h = T.PH) {
   const extra = draw(a.getContext('2d'), 'color'); draw(b.getContext('2d'), 'mask');
   return { map: canvasTex(a), mask: canvasTex(b, false), extra };
 }
-function paperMat({ map, mask }) {
-  return new THREE.MeshStandardMaterial({ map, metalnessMap: mask, roughnessMap: mask, metalness: 1, roughness: 1, alphaTest: .5 });
+function paperMat({ map, mask, glow }) {
+  return new THREE.MeshStandardMaterial({ map, metalnessMap: mask, roughnessMap: mask, metalness: 1, roughness: 1, alphaTest: .5, ...(glow && { emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: .8 }) });
 }
 function paperMesh(pair, w, h) {
   const g = new THREE.Group();
@@ -239,6 +239,16 @@ function paperMesh(pair, w, h) {
   return g;
 }
 
+function piece(draw, w, h) { // one flat sheet, w × h world units, with its own glow map
+  const W = Math.round(w * S.U), H = Math.round(h * S.U), make = (mode, k = 1) => {
+    const c = T.makeCanvas(Math.round(W * k), Math.round(H * k)), g = c.getContext('2d'); g.scale(k, k);
+    return [c, draw(g, mode, W, H)];
+  };
+  const [color, extra] = make('color'), [mask] = make('mask', .5), [glowC] = make('glow', .5);
+  const pair = { map: canvasTex(color), mask: canvasTex(mask, false), glow: canvasTex(glowC) };
+  const mesh = paperMesh(pair, w, h); mesh.userData = { ...mesh.userData, extra, W, H, w, h };
+  return mesh;
+}
 /* ---------------- table ---------------- */
 {
   const c = T.makeCanvas(1024, 1024); T.drawWood(c.getContext('2d'));
@@ -248,8 +258,9 @@ function paperMesh(pair, w, h) {
 }
 
 /* ---------------- card base ---------------- */
-const LW = T.LAYER_W, LH = T.LAYER_H;
-const BASE_T = .09, BX = LW / 2 + .06, BZ0 = -1.2, BZ1 = 1.0;
+const CW = 3.2, CH = 2.2;              // lid (= backdrop) size
+const BASE_T = .09, BX = CW / 2 + .04, BZ0 = -1.2, BZ1 = 1.02;
+const LID_Y = BASE_T + .075;           // height of the shut lid; the folded pieces lie flat under it
 {
   const cols = [0xc9ac7a, 0xb21c23, 0xf1e2c4, 0xd4a648, 0xb21c23];
   const h = BASE_T / cols.length;
@@ -259,15 +270,15 @@ const BASE_T = .09, BX = LW / 2 + .06, BZ0 = -1.2, BZ1 = 1.0;
       new THREE.MeshStandardMaterial({ color: col, roughness: col === 0xd4a648 ? .35 : .85, metalness: col === 0xd4a648 ? 1 : 0 }));
     m.position.set(0, h * (i + .5), (BZ0 + BZ1) / 2); m.castShadow = m.receiveShadow = true; scene.add(m);
   });
-  const fc = T.makeCanvas(1024, 720); T.drawFloor(fc.getContext('2d'));
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(BX * 2 - .04, BZ1 - BZ0 - .04), new THREE.MeshStandardMaterial({ map: canvasTex(fc), roughness: .55 }));
+  const fc = T.makeCanvas(1024, 704); S.floor(fc.getContext('2d'));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(BX * 2 - .04, BZ1 - BZ0 - .04), new THREE.MeshStandardMaterial({ map: canvasTex(fc), roughness: .5 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(0, BASE_T + .0008, (BZ0 + BZ1) / 2); floor.receiveShadow = true; scene.add(floor);
 }
 
 /* ---------------- greeting note (slides out, unfolds) ---------------- */
 const NW = 2.5, NH = NW * T.NOTE_PX[1] / T.NOTE_PX[0];
 const note = new THREE.Group(); scene.add(note);
-const NOTE_Z0 = -.4, NOTE_Z1 = 1.1;
+const NOTE_Z0 = -.4, NOTE_Z1 = 1.12;
 let notePanelB;
 {
   const A = paperPair(T.drawNoteA, ...T.NOTE_PX), B = paperPair(T.drawNoteB, ...T.NOTE_PX);
@@ -279,102 +290,117 @@ let notePanelB;
   const bBack = new THREE.Mesh(new THREE.PlaneGeometry(NW, NH), paperMat(paperPair(T.drawNoteBack, ...T.NOTE_PX)));
   bBack.rotation.x = Math.PI / 2; bBack.position.set(0, -.0045, NH / 2);
   notePanelB.add(b, bBack);
+  // a snapshot of the shop, taped beside the greeting
+  const ph = piece(S.photo, .74, .5), tape = new THREE.Mesh(new THREE.PlaneGeometry(.2, .065), new THREE.MeshStandardMaterial({ color: 0xf2a0a8, roughness: .7, transparent: true, opacity: .85 }));
+  ph.children[1].visible = false; ph.rotation.set(-Math.PI / 2, 0, -.07); ph.position.set(.76, .011, NH * .54); note.add(ph);
+  tape.position.set(0, .25, .003); tape.rotation.z = .12; ph.add(tape);
 }
 
-/* ---------------- pop-up layers ---------------- */
-// back → front; zOpen = where each layer stands when the card is open
-const LAYERS = [
-  { name: 'sky', draw: T.drawSky, zOpen: -1.0 },
-  { name: 'clock', draw: T.drawClock, zOpen: -.5 },
-  { name: 'props', draw: T.drawProps, zOpen: .02 },
-  { name: 'curtains', draw: T.drawCurtains, zOpen: .48 },
-  { name: 'frame', draw: T.drawFrame, zOpen: .93 },
-];
-const NL = LAYERS.length;
-const toLocal = (px, py) => new THREE.Vector3((px / T.PX - .5) * LW, (.5 - py / T.PH) * LH, 0);
-for (const [i, L] of LAYERS.entries()) {
-  const pair = paperPair(L.draw);
-  L.pivot = new THREE.Group();
-  L.mesh = paperMesh(pair, LW, LH); L.mesh.position.y = LH / 2; L.pivot.add(L.mesh);
-  L.zClosed = .93 - (NL - 1 - i) * .012;
-  L.yClosed = BASE_T + .004 + i * .011;
-  L.extra = pair.extra;
-  scene.add(L.pivot);
+/* ---------------- pop-up pieces ---------------- */
+// Works like a real 90° pop-up card: the lid is hinged at the back edge, and every piece inside
+// is hinged on its own fold line and stands up in parallel with the lid.
+const FOLDS = []; // { pivot, delay, z }
+function standUp(mesh, x, z, delay) { // hinge a sheet on the floor
+  const pivot = new THREE.Group(); mesh.position.set(x, mesh.userData.h / 2, 0); pivot.add(mesh);
+  pivot.position.set(0, BASE_T + .001, z); scene.add(pivot); FOLDS.push({ pivot, delay, z }); return pivot;
 }
-const byName = Object.fromEntries(LAYERS.map(L => [L.name, L]));
+const onSheet = (mesh, px, py) => { const u = mesh.userData; return new THREE.Vector3((px / u.W - .5) * u.w, (.5 - py / u.H) * u.h, 0); };
 
-// clock hands
-const hands = {};
+const lid = new THREE.Group(); scene.add(lid);
 {
-  const gold = new THREE.MeshStandardMaterial({ color: 0xe2b450, metalness: 1, roughness: .28 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x3a0a0e, roughness: .6 });
-  const centre = toLocal(T.CLOCK.cx, T.CLOCK.cy); const R = T.CLOCK.r / T.PX * LW;
-  const mk = (len, w, mat, z) => {
-    const geo = new THREE.BoxGeometry(w, len, .006); geo.translate(0, len / 2 - len * .15, 0);
-    const m = new THREE.Mesh(geo, mat); m.position.set(centre.x, centre.y, z); m.castShadow = true; byName.clock.mesh.add(m); return m;
-  };
-  hands.h = mk(R * .55, .028, gold, .012);
-  hands.m = mk(R * .82, .02, gold, .018);
-  hands.s = mk(R * .9, .007, new THREE.MeshStandardMaterial({ color: 0xc92127, roughness: .5 }), .024);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, .012, 20), gold); cap.rotation.x = Math.PI / 2; cap.position.set(centre.x, centre.y, .03);
-  byName.clock.mesh.add(cap); void dark;
-  if (BAKERY && CAKE_STYLE === 'tiered') { hands.h.visible = hands.m.visible = hands.s.visible = cap.visible = false; }
-  if (BAKERY && CAKE_STYLE === 'clock') { // chocolate hands on the frosting, cherry-red second hand
-    const choc = new THREE.MeshStandardMaterial({ color: 0x3b1d12, roughness: .45 });
-    hands.h.material = hands.m.material = cap.material = choc;
+  const inside = piece(S.backdrop, CW, CH); inside.position.y = CH / 2; lid.add(inside);
+  inside.children[1].visible = false; // the printed cover replaces the plain paper back
+  const cov = piece(S.cover, CW, CH); cov.children[1].visible = false;
+  cov.rotation.x = Math.PI; cov.position.set(0, CH / 2, -.012); lid.add(cov);
+}
+const CREST_H = .66, crest = piece(S.crest, 1.3, CREST_H); crest.position.z = -.02; lid.add(crest);
+const sign = piece(S.sign, 1.72, .68); sign.position.set(0, 1.75, .075); lid.add(sign);
+
+standUp(piece(S.street, 3.1, 1.35), 0, -.93, .1);
+const tower = piece(S.tower, S.TOWER.w / S.U, S.TOWER.h / S.U); standUp(tower, 0, -.58, .25);
+standUp(piece(S.counter, .86, .5), 0, -.36, .4);
+const lampL = piece(S.lamp, .3, .95), lampR = piece(S.lamp, .3, .95);
+standUp(lampL, -1.47, .08, .5); standUp(lampR, 1.47, .08, .5);
+const bakerL = piece((g, m, W, H) => S.baker(g, m, W, H, 'whisk'), .42, .68), bakerR = piece((g, m, W, H) => S.baker(g, m, W, H, 'cupcake'), .42, .68);
+const bakers = [bakerL, bakerR]; standUp(bakerL, -.66, .1, .6); standUp(bakerR, .68, .14, .6);
+standUp(piece(S.cornerL, .62, .62), -1.26, .32, .7); standUp(piece(S.cornerR, .58, .58), 1.28, .32, .7);
+
+// bakery wheel: the legs stand up with the street, the rim turns, the gondolas stay level
+const WHEEL = { x: 1.08, y: .98, r: .45 }, wheelSpin = new THREE.Group(), gondolas = [];
+{
+  const legs = piece(S.wheelLegs, .86, .98), p = standUp(legs, WHEEL.x, -.7, .3);
+  const rim = piece(S.wheel, WHEEL.r * 2 + .06, WHEEL.r * 2 + .06); wheelSpin.add(rim); wheelSpin.position.set(WHEEL.x, WHEEL.y, .03); p.add(wheelSpin);
+  const cars = [0, 1, 2, 3].map(i => piece((g, m, W, H) => S.gondola(g, m, W, H, i), .27, .3));
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2, g = i < 4 ? cars[i] : cars[i - 4].clone(), hang = new THREE.Group();
+    g.position.y = -.08; g.scale.setScalar(.82); hang.position.set(Math.cos(a) * WHEEL.r, Math.sin(a) * WHEEL.r, .025); hang.add(g); wheelSpin.add(hang); gondolas.push(hang);
   }
 }
-// bakery variant: candle flames (light one per countdown number, flare at midnight)
-const flames = [];
-if (BAKERY && CAKE_STYLE === 'tiered') {
-  const c = T.makeCanvas(64, 96), g = c.getContext('2d');
-  const grad = g.createRadialGradient(32, 62, 2, 32, 56, 34);
-  grad.addColorStop(0, 'rgba(255,255,235,1)'); grad.addColorStop(.3, 'rgba(255,214,120,.95)'); grad.addColorStop(.65, 'rgba(255,130,40,.55)'); grad.addColorStop(1, 'rgba(255,90,20,0)');
-  g.fillStyle = grad; g.beginPath(); g.moveTo(32, 2); g.bezierCurveTo(50, 40, 60, 60, 32, 94); g.bezierCurveTo(4, 60, 14, 40, 32, 2); g.fill();
-  const tex = canvasTex(c);
-  for (const dx of T.CAKE.candles) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(2.6, 2.0, 1.4), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, transparent: true, fog: false }));
-    const p = toLocal(T.CAKE.cx + dx, T.CAKE.candleY - 20); m.position.set(p.x, p.y, .03); m.scale.set(.001, .001, 1); m.visible = false;
-    m.renderOrder = 10; // draw after the (transparent) paper so the paper can't paint over the glow
-    byName.clock.mesh.add(m); flames.push(m);
-  }
-}
-function flamesAt(t) {
-  flames.forEach((f, i) => {
-    const lightT = TL.count + i * TL.step;                 // 5 → 1: one more candle each number
-    const k = easeBack(clamp01((t - lightT) / .35));
-    const flare = 1 + .6 * Math.max(0, 1 - Math.abs(t - MIDNIGHT - .4) / .8);
-    const flick = 1 + .12 * Math.sin(time * 13 + i * 2.1) + .06 * Math.sin(time * 29 + i);
-    f.scale.set(.08 * k * flare * (2 - flick), .14 * k * flare * flick, 1);
-    f.rotation.z = .08 * Math.sin(time * 7 + i); f.visible = k > .01;
+
+// 2027: iced cookies on sticks, they spring up one by one
+const digits = [];
+{
+  const stick = new THREE.MeshStandardMaterial({ color: 0xf1e2c4, roughness: .6 }), root = new THREE.Vector3(.86, BASE_T, -.2);
+  [['2', .53, .84, .15], ['0', .74, .92, .05], ['2', .96, .92, -.05], ['7', 1.17, .84, -.15]].forEach(([ch, x, y, tilt], i) => {
+    const g = new THREE.Group(); g.position.copy(root); scene.add(g);
+    const top = new THREE.Vector3(x - root.x, y - .1, i * .012), s = new THREE.Mesh(new THREE.CylinderGeometry(.007, .007, top.length(), 6), stick);
+    s.position.copy(top).multiplyScalar(.5); s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), top.clone().normalize()); s.castShadow = true;
+    const d = piece((c, m, W, H) => S.digit(c, m, W, H, ch), .27, .33); d.position.set(top.x, top.y + .1, top.z + .012); d.rotation.z = tilt;
+    g.add(s, d); digits.push(g);
   });
 }
 
-// marquee bulbs on the frame (HDR colours drive the bloom)
-const bulbPos = byName.frame.extra;
-const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(.024, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }), bulbPos.length);
-bulbPos.forEach(([x, y], i) => { const p = toLocal(x, y); bulbs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, .016)); bulbs.setColorAt(i, new THREE.Color(1, .8, .5)); });
-byName.frame.mesh.add(bulbs);
-const BULB_SPEED = Math.PI * 2 / 2.4, BULB_STEP = Math.PI * 2 / 9; // one fade every 2.4 s, a wave every 9 bulbs
-// a soft additive halo behind each bulb, so its fade shows even on a small screen (stronger in low-power mode, where bloom is off)
-const halos = (() => {
+// clock hands: chocolate, with a cherry-red second hand
+const hands = {};
+{
+  const choc = new THREE.MeshStandardMaterial({ color: 0x3b1d12, roughness: .45 }), centre = onSheet(tower, S.TOWER.cx, S.TOWER.cy), R = S.TOWER.r / S.U;
+  const mk = (len, w, mat, z) => {
+    const geo = new THREE.BoxGeometry(w, len, .006); geo.translate(0, len / 2 - len * .15, 0);
+    const m = new THREE.Mesh(geo, mat); m.position.set(centre.x, centre.y, z); m.castShadow = true; tower.add(m); return m;
+  };
+  hands.h = mk(R * .6, .026, choc, .012); hands.m = mk(R * .86, .018, choc, .018);
+  hands.s = mk(R * .95, .007, new THREE.MeshStandardMaterial({ color: 0xc92127, roughness: .5 }), .024);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, .012, 20), choc); cap.rotation.x = Math.PI / 2; cap.position.set(centre.x, centre.y, .03); tower.add(cap);
+}
+
+/* ---------------- bulbs: the sign, the wheel and a garland across the front ---------------- */
+const haloTex = (() => {
   const c = T.makeCanvas(64, 64), g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.25, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
-  const m = new THREE.InstancedMesh(new THREE.PlaneGeometry(.22, .22),
-    new THREE.MeshBasicMaterial({ map: canvasTex(c), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), bulbPos.length);
-  bulbPos.forEach(([x, y], i) => { const p = toLocal(x, y); m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, .02)); m.setColorAt(i, new THREE.Color(1, .8, .5)); });
-  byName.frame.mesh.add(m); return m;
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64); return canvasTex(c);
 })();
-
-// ticket stub tucked on the frame
-{
-  const pair = paperPair(T.drawTicket, ...T.TICKET_PX);
-  const tw = .66, th = tw * T.TICKET_PX[1] / T.TICKET_PX[0];
-  const t = new THREE.Mesh(new THREE.PlaneGeometry(tw, th), paperMat(pair));
-  t.position.set(1.12, -.42, .043); /* in front of the bulbs it covers */ t.rotation.z = .16; t.castShadow = true;
-  byName.frame.mesh.add(t);
+const haloMat = () => new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+const BULB_SPEED = Math.PI * 2 / 2.4, BULB_STEP = Math.PI * 2 / 9; // one fade every 2.4 s, a wave every 9 bulbs
+function bulbString(parent, pts, size, tints) { // pts: Vector3[]; a wave of light runs along them in order
+  const n = pts.length, m = new THREE.Matrix4(), one = new THREE.Color(1, .8, .5);
+  const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(size, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), n);
+  const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(size * 9, size * 9), haloMat(), n); halos.renderOrder = 10;
+  pts.forEach((p, i) => { dots.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)); halos.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z + .004)); dots.setColorAt(i, one); halos.setColorAt(i, one); });
+  parent.add(dots, halos);
+  const col = new THREE.Color();
+  return (flash, dim = 1) => {
+    for (let i = 0; i < n; i++) {
+      const wave = reduceMotion ? .7 : (Math.sin(time * BULB_SPEED - i * BULB_STEP) + 1) / 2;
+      const k = dim * Math.max(.22 + 2.3 * wave * wave, flash * 2.8); // low peak: bright bulbs washed out the stage
+      const warm = Math.min(1, k / 1.6); // fades through amber, like a real filament
+      if (tints) { const t = tints[i % tints.length], q = .6 + k * .7; col.setRGB(t[0] * q, t[1] * q, t[2] * q); }
+      else col.setRGB(k, (.42 + .36 * warm) * k, (.1 + .35 * warm) * k);
+      dots.setColorAt(i, col); halos.setColorAt(i, col.multiplyScalar(low ? .22 : .1));
+    }
+    dots.instanceColor.needsUpdate = halos.instanceColor.needsUpdate = true;
+  };
 }
+const signBulbs = bulbString(sign, sign.userData.extra.map(([x, y]) => onSheet(sign, x, y).setZ(.014)), .02);
+const wheelBulbs = bulbString(wheelSpin, Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * WHEEL.r, Math.sin(a) * WHEEL.r, .014); }), .0125);
+const garland = new THREE.Group(); garland.position.set(0, BASE_T, .74); scene.add(garland);
+const garlandBulbs = (() => {
+  const P = [[-1.56, .3], [-.78, .13], [0, .26], [.78, .13], [1.56, .3]].map(([x, y]) => new THREE.Vector3(x, y, 0)), curve = new THREE.CatmullRomCurve3(P);
+  garland.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 60, .005, 5), new THREE.MeshStandardMaterial({ color: 0x2b3a22, roughness: .8 })));
+  const post = new THREE.MeshStandardMaterial({ color: 0xc8955a, roughness: .6 });
+  for (const [x, h] of [[-1.56, .32], [0, .28], [1.56, .32]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, h, 8), post); m.position.set(x, h / 2, 0); m.castShadow = true; garland.add(m); }
+  return bulbString(garland, curve.getSpacedPoints(30).map(p => p.setY(p.y - .022)), .021, [[1, .3, .25], [1, .8, .45], [1, .55, .62], [.6, .95, .7]]);
+})();
+const lampHalos = [lampL, lampR].map(l => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.55, .55), haloMat()); m.material.color.setRGB(.34, .22, .1); m.renderOrder = 10; m.position.copy(onSheet(l, 51, 48)).setZ(.02); l.add(m); return m; });
 
 /* ---------------- fireworks (behind the clock, in front of the sky) ---------------- */
 const FW_MAX = 2200;
@@ -455,7 +481,7 @@ function cfSpawn(x, y, z, vx = 0, vy = 0, vz = 0) {
 }
 let openAmt = 0, noteAmt = 0;
 function groundY(x, z) {
-  if (Math.abs(x) < BX && z > BZ0 && z < BZ1) return openAmt < .5 ? LAYERS[NL - 1].yClosed + .01 : BASE_T + .002;
+  if (Math.abs(x) < BX && z > BZ0 && z < BZ1) return openAmt < .5 ? LID_Y + .014 : BASE_T + .002;
   if (noteAmt > .9 && Math.abs(x) < NW / 2 && z > NOTE_Z1 && z < NOTE_Z1 + NH * 2) return .012;
   return .002;
 }
@@ -512,8 +538,8 @@ if (low) queueMicrotask(goLow);
 /* ---------------- camera framing ---------------- */
 const VIEWS = {
   closed: { target: new THREE.Vector3(0, .05, -.1), dir: new THREE.Vector3(.08, 1, .62).normalize(), half: [2.0, 1.7] },
-  open: { target: new THREE.Vector3(0, 1.35, .5), dir: new THREE.Vector3(0, .14, 1).normalize(), half: [1.62, 3.1] },
-  note: { target: new THREE.Vector3(0, 1.1, .8), dir: new THREE.Vector3(0, .3, 1).normalize(), half: [1.62, 3.1] },
+  open: { target: new THREE.Vector3(0, 1.3, 0), dir: new THREE.Vector3(0, .32, 1).normalize(), half: [1.74, 1.9] },
+  note: { target: new THREE.Vector3(0, .82, .6), dir: new THREE.Vector3(0, .46, 1).normalize(), half: [1.74, 2.5] },
 };
 function fitDist(halfW, halfH) {
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -536,17 +562,25 @@ let state = 'closed';   // closed | opening | closing
 let tOpen = 0;          // timeline clock (seconds since tap)
 let closeFrom = 0, closeT = 0;
 let midnightDone = false, uiShown = false, nextLaunch = 0;
-const TL = { cam: 4.2, layer0: .6, layerGap: .38, layerDur: 2.5, count: 5.6, step: 1.0, slide: [12.2, 1.8], unfold: [14.2, 2.2], ui: 16.8, close: 2.6 };
+const TL = { cam: 4.2, lid: [.5, 3.0], crest: [3.5, .9], digits: 3.9, garland: [3.6, .9], count: 5.6, step: 1.0, slide: [12.2, 1.8], unfold: [14.2, 2.2], ui: 16.8, close: 2.6 };
 const MIDNIGHT = TL.count + 5 * TL.step;
 const pointer = new THREE.Vector2(), pointerS = new THREE.Vector2();
 
-function layerPose(i, t) {
-  const L = LAYERS[i], start = TL.layer0 + (NL - 1 - i) * TL.layerGap;
-  // standing up is staggered (front first), but every layer slides back on the SAME curve:
-  // if the sky slid later than the clock it would pass in front of it and hide it mid-way
-  const pr = easeBack(win(t, start, TL.layerDur)), pm = easeIO(win(t, TL.layer0, TL.layerDur * .9 + (NL - 1) * TL.layerGap));
-  L.pivot.rotation.x = -Math.PI / 2 * (1 - pr);
-  L.pivot.position.set(0, lerp(L.yClosed, BASE_T + .001, pm), lerp(L.zClosed, L.zOpen, pm));
+function foldAt(t) {
+  const up = easeIO(win(t, TL.lid[0], TL.lid[1])), settle = t > TL.lid[0] + TL.lid[1] ? Math.sin(time * 1.3) * .005 : 0;
+  lid.rotation.x = Math.PI / 2 * (1 - up) + settle;
+  lid.position.set(0, lerp(LID_Y, BASE_T + .001, up), BZ0 + .02);
+  FOLDS.forEach(({ pivot, delay }, i) => { // each fold follows a little later than the lid, never ahead of it
+    const t0 = TL.lid[0] + delay, k = easeIO(win(t, t0, TL.lid[1])) + .035 * Math.sin(Math.PI * win(t, t0 + TL.lid[1] * .86, .7)); // a small bounce at the end
+    pivot.rotation.x = Math.PI / 2 * (1 - k) + settle * Math.sin(i * 2.1);
+    pivot.visible = up > .01; // tips must not peek out of a shut card
+  });
+  // extras that would stick out of a shut card come up afterwards
+  const c = easeBack(win(t, ...TL.crest)); crest.visible = c > 0; crest.position.y = lerp(CH - CREST_H / 2 - .1, CH + CREST_H / 2 - .03, c);
+  digits.forEach((g, i) => { const k = easeBack(win(t, TL.digits + i * .16, .7)); g.visible = k > 0; g.scale.setScalar(Math.max(k, .001)); g.rotation.z = Math.sin(time * 1.1 + i * 1.3) * .03 * k; });
+  const g = easeBack(win(t, ...TL.garland)); garland.visible = g > 0; garland.scale.y = Math.max(g, .001);
+  wheelSpin.rotation.z = -time * .22; gondolas.forEach((h, i) => { h.rotation.z = -wheelSpin.rotation.z + Math.sin(time * 1.6 + i) * .06; });
+  bakers.forEach((m, i) => { m.rotation.z = Math.sin(time * 1.9 + i * 2) * .035; });
 }
 function clockAt(t) {
   // 11:59:55 → 12:00:00 at MIDNIGHT, then real ticking
@@ -573,11 +607,10 @@ function showCount(v, big = false) {
   countdown.classList.remove('pop'); void countdown.offsetWidth; if (v) countdown.classList.add('pop');
 }
 function applyTimeline(t) {
-  for (let i = 0; i < NL; i++) layerPose(i, t);
-  openAmt = easeIO(win(t, .4, 2.6));
+  foldAt(t);
+  openAmt = easeIO(win(t, TL.lid[0], TL.lid[1]));
   viewAt(easeIO(win(t, 0, TL.cam)), easeIO(win(t, TL.slide[0], TL.unfold[0] + TL.unfold[1] - TL.slide[0])), camPos, camTgt);
   clockAt(t);
-  if (BAKERY) flamesAt(t);
   noteAt(t);
   stageLight.intensity = lerp(0, 4.5, easeIO(win(t, 1.2, 3)));
   glow.intensity = lerp(0, .35, win(t, 1.5, 3));
@@ -650,6 +683,7 @@ function resize() {
   renderer.setSize(w, h, false); composer.setSize(w, h);
   bloom.resolution.set(w / 2, h / 2);
   camera.aspect = w / h; camera.updateProjectionMatrix();
+  VIEWS.note.target.y = camera.aspect < .7 ? .66 : .82; // on phones the scene sits higher, so the letter clears the buttons
   fwMat.uniforms.uScale.value = h * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   const d = fitDist(...VIEWS.open.half); scene.fog.near = d + 3; scene.fog.far = d + 16;
 }
@@ -729,20 +763,11 @@ function frame() {
   updateConfetti(dt, time);
   updateFireworks(dt);
 
-  // marquee bulbs: a wave of light runs round the arch, each bulb fading right down and coming back; all light up at midnight
+  // marquee bulbs: a wave of light runs round the sign, each bulb fading right down and coming back; all light up at midnight
   const flash = midnightDone ? Math.max(0, 1 - (tOpen - MIDNIGHT) / 1.5) : 0;
-  const col = new THREE.Color();
-  for (let i = 0; i < bulbPos.length; i++) {
-    const wave = reduceMotion ? .7 : (Math.sin(time * BULB_SPEED - i * BULB_STEP) + 1) / 2;
-    const k = Math.max(.22 + 2.3 * wave * wave, flash * 2.8); // low peak: bright bulbs washed out the stage
-    const warm = Math.min(1, k / 1.6); // fades through amber, like a real filament
-    bulbs.setColorAt(i, col.setRGB(k, (.42 + .36 * warm) * k, (.1 + .35 * warm) * k));
-    halos.setColorAt(i, col.multiplyScalar(low ? .22 : .1));
-  }
-  bulbs.instanceColor.needsUpdate = halos.instanceColor.needsUpdate = true;
+  signBulbs(flash); wheelBulbs(flash, .7); garlandBulbs(flash);
 
-  // paper breathes a little once open; camera follows the finger a touch
-  if (state === 'opening' && tOpen > TL.layer0 + NL * TL.layerGap + TL.layerDur) LAYERS.forEach((L, i) => { L.pivot.rotation.x += Math.sin(time * 1.3 + i) * .006; });
+  // the camera follows the finger a touch
   pointerS.lerp(pointer, .05);
   camera.position.copy(camPos).add(new THREE.Vector3(pointerS.x * .35 + Math.sin(time * .35) * .08, -pointerS.y * .2 + Math.sin(time * .5) * .05, 0));
   camera.lookAt(camTgt);
