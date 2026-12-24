@@ -165,8 +165,11 @@ $('popper').addEventListener('click', popPopper);
 }
 
 // draw paper art only after the fonts are in (Thai + deco fonts)
+// the font stylesheet must be in first: until then the browser knows no such fonts and load() returns at once, empty-handed
+const fontSheet = document.querySelector('link[rel="stylesheet"][href*="fonts.googleapis"]');
 await Promise.race([
-  Promise.all(['400 20px Limelight', '700 20px Sarabun', '600 20px "Josefin Sans"', '400 20px Sarabun', '600 20px Sarabun', '400 20px "Josefin Sans"'].map(f => document.fonts.load(f, 'Aกข'))),
+  new Promise(r => { if (!fontSheet || fontSheet.sheet) return r(); fontSheet.addEventListener('load', r); fontSheet.addEventListener('error', r); })
+    .then(() => Promise.all(['400 20px Limelight', '700 20px Sarabun', '600 20px "Josefin Sans"', '400 20px Sarabun', '600 20px Sarabun', '400 20px "Josefin Sans"'].map(f => document.fonts.load(f, 'Aกข')))),
   new Promise(r => setTimeout(r, 5000)),
 ]).catch(() => {});
 
@@ -272,14 +275,14 @@ function paperMesh(pair, w, h, thick = .014) {
 }
 
 // one flat sheet, w × h world units, with its own glow map. trim: width of the gold foil border round its outline, in canvas pixels
-function piece(draw, w, h, { trim = 0, thick = .014 } = {}) {
+function piece(draw, w, h, { trim = 0, thick = .014, glow = true } = {}) { // glow: false for sheets where nothing lights up
   const W = Math.round(w * S.U), H = Math.round(h * S.U), make = (mode, k = 1) => {
     const c = T.makeCanvas(Math.round(W * k), Math.round(H * k)), g = c.getContext('2d'); g.scale(k, k);
     const extra = draw(g, mode, W, H);
     return [trim ? S.foilTrim(c, mode, trim * k) : c, extra];
   };
-  const [color, extra] = make('color'), [mask] = make('mask', .5), [glowC] = make('glow', .5);
-  const mesh = paperMesh({ map: canvasTex(color), mask: canvasTex(mask, false), glow: canvasTex(glowC) }, w, h, thick);
+  const [color, extra] = make('color'), [mask] = make('mask', .5), [glowC] = glow ? make('glow', .5) : [];
+  const mesh = paperMesh({ map: canvasTex(color), mask: canvasTex(mask, false), glow: glowC && canvasTex(glowC) }, w, h, thick);
   mesh.userData = { extra, W, H, w, h };
   return mesh;
 }
@@ -361,12 +364,67 @@ function standUp(mesh, x, z, delay) { // hinge a sheet on the floor
 }
 const onSheet = (mesh, px, py) => { const u = mesh.userData; return new THREE.Vector3((px / u.W - .5) * u.w, (.5 - py / u.H) * u.h, 0); };
 
+/* a string of bulbs: used on the cover, the sign, the wheel, the houses and the garland */
+const haloTex = (() => {
+  const c = T.makeCanvas(64, 64), g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.25, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64); return canvasTex(c);
+})();
+const haloMat = () => new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+const BULB_SPEED = Math.PI * 2 / 2.4, BULB_STEP = Math.PI * 2 / 9; // one fade every 2.4 s, a wave every 9 bulbs
+function bulbString(parent, pts, size, tints) { // pts: Vector3[]; a wave of light runs along them in order
+  const n = pts.length, m = new THREE.Matrix4(), one = new THREE.Color(1, .8, .5);
+  const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(size, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), n);
+  const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(size * 9, size * 9), haloMat(), n); halos.renderOrder = 10;
+  pts.forEach((p, i) => { dots.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)); halos.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z + .004)); dots.setColorAt(i, one); halos.setColorAt(i, one); });
+  parent.add(dots, halos);
+  const col = new THREE.Color();
+  return (flash, dim = 1) => {
+    for (let i = 0; i < n; i++) {
+      const wave = reduceMotion ? .7 : (Math.sin(time * BULB_SPEED - i * BULB_STEP) + 1) / 2;
+      const k = dim * Math.max(.22 + 2.3 * wave * wave, flash * 2.8); // low peak: bright bulbs washed out the stage
+      const warm = Math.min(1, k / 1.6); // fades through amber, like a real filament
+      if (tints) { const t = tints[i % tints.length], q = .6 + k * .7; col.setRGB(t[0] * q, t[1] * q, t[2] * q); }
+      else col.setRGB(k, (.42 + .36 * warm) * k, (.1 + .35 * warm) * k);
+      dots.setColorAt(i, col); halos.setColorAt(i, col.multiplyScalar(low ? .22 : .1));
+    }
+    dots.instanceColor.needsUpdate = halos.instanceColor.needsUpdate = true;
+  };
+}
+
 const lid = new THREE.Group(); scene.add(lid);
 {
   const inside = piece(S.backdrop, CW, CH, { thick: 0 }); inside.position.y = CH / 2; lid.add(inside);
-  const cov = piece(S.cover, CW, CH, { thick: 0 });
-  cov.rotation.x = Math.PI; cov.position.set(0, CH / 2, -.012); lid.add(cov);
-  const orn = piece(S.ornaments, CW, 1.2); orn.position.set(0, CH - .66, .04); lid.add(orn);
+}
+const ornaments = piece(S.ornaments, CW, 1.2); ornaments.position.set(0, CH - .66, .04); lid.add(ornaments);
+
+// the cover: sheets stacked with gaps, so the window has real depth and its layers shift as the view moves
+const COVER_UP = .115; // height of the red front sheet above the lid
+const cover = new THREE.Group(), coverSheets = new THREE.Group(); cover.add(coverSheets); lid.add(cover);
+cover.rotation.x = Math.PI; cover.position.set(0, CH / 2, -.012);
+const onCover = (px, py) => new THREE.Vector3((px / S.COVER.W - .5) * CW, (.5 - py / S.COVER.H) * CH, 0);
+let coverBulbs;
+{
+  const sheet = (draw, x0, y0, x1, y1, z, opt) => { // only the part of the cover this sheet needs, in pixels
+    const m = piece((g, mode) => { g.translate(-x0, -y0); return draw(g, mode); }, (x1 - x0) / S.U, (y1 - y0) / S.U, opt);
+    m.position.copy(onCover((x0 + x1) / 2, (y0 + y1) / 2)).setZ(z); coverSheets.add(m);
+    m.material.alphaToCoverage = !low; return m; // smooth cut edges; needs the anti-aliasing that low-power mode drops
+  };
+  sheet(S.coverSky, 116, 56, 972, 590, 0, { thick: 0 });
+  sheet(S.coverFar, 116, 300, 972, 580, .032);
+  sheet(S.coverStreet, 116, 316, 972, 580, .062);
+  sheet(S.coverIcing, 116, 48, 972, 596, .09, { glow: false });
+  const front = sheet(S.coverFront, 0, 0, S.COVER.W, S.COVER.H, COVER_UP, { glow: false });
+  sheet(S.coverTitle, 200, 110, 888, 360, COVER_UP + .012);
+  sheet(S.coverRibbon, 150, 466, 938, 714, COVER_UP + .032, { glow: false });
+  coverBulbs = bulbString(coverSheets, front.userData.extra.map(([x, y]) => onCover(x, y).setZ(COVER_UP + .006)), .0125);
+  // the box's sides: layers of card, like the base
+  const t = .03, h = COVER_UP - .016, bands = [[0, .45, 0xf1e2c4], [.45, .6, 0xc79a3e], [.6, 1, 0xb21c23]], walls = [];
+  for (const [a, b, col] of bands) for (const [w, d, x, y] of [[CW, t, 0, (CH - t) / 2], [CW, t, 0, (t - CH) / 2], [t, CH, (CW - t) / 2, 0], [t, CH, (t - CW) / 2, 0]]) {
+    const g = new THREE.BoxGeometry(w, d, h * (b - a)); g.translate(x, y, h * (a + b) / 2);
+    const c = new THREE.Color(col), n = g.attributes.position.count; g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat()), 3)); walls.push(g);
+  }
+  const box = new THREE.Mesh(mergeGeometries(walls), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 })); box.castShadow = box.receiveShadow = true; cover.add(box);
 }
 const CREST_H = .66, crest = new THREE.Group(); lid.add(crest);
 {
@@ -429,32 +487,6 @@ const hands = {};
 }
 
 /* ---------------- bulbs: the sign, the wheel and a garland across the front ---------------- */
-const haloTex = (() => {
-  const c = T.makeCanvas(64, 64), g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.25, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = r; g.fillRect(0, 0, 64, 64); return canvasTex(c);
-})();
-const haloMat = () => new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-const BULB_SPEED = Math.PI * 2 / 2.4, BULB_STEP = Math.PI * 2 / 9; // one fade every 2.4 s, a wave every 9 bulbs
-function bulbString(parent, pts, size, tints) { // pts: Vector3[]; a wave of light runs along them in order
-  const n = pts.length, m = new THREE.Matrix4(), one = new THREE.Color(1, .8, .5);
-  const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(size, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), n);
-  const halos = new THREE.InstancedMesh(new THREE.PlaneGeometry(size * 9, size * 9), haloMat(), n); halos.renderOrder = 10;
-  pts.forEach((p, i) => { dots.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)); halos.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z + .004)); dots.setColorAt(i, one); halos.setColorAt(i, one); });
-  parent.add(dots, halos);
-  const col = new THREE.Color();
-  return (flash, dim = 1) => {
-    for (let i = 0; i < n; i++) {
-      const wave = reduceMotion ? .7 : (Math.sin(time * BULB_SPEED - i * BULB_STEP) + 1) / 2;
-      const k = dim * Math.max(.22 + 2.3 * wave * wave, flash * 2.8); // low peak: bright bulbs washed out the stage
-      const warm = Math.min(1, k / 1.6); // fades through amber, like a real filament
-      if (tints) { const t = tints[i % tints.length], q = .6 + k * .7; col.setRGB(t[0] * q, t[1] * q, t[2] * q); }
-      else col.setRGB(k, (.42 + .36 * warm) * k, (.1 + .35 * warm) * k);
-      dots.setColorAt(i, col); halos.setColorAt(i, col.multiplyScalar(low ? .22 : .1));
-    }
-    dots.instanceColor.needsUpdate = halos.instanceColor.needsUpdate = true;
-  };
-}
 const signBulbs = bulbString(sign, sign.userData.extra.map(([x, y]) => onSheet(sign, x, y).setZ(.014)), .02);
 const wheelBulbs = bulbString(wheelSpin, Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * WHEEL.r, Math.sin(a) * WHEEL.r, .014); }), .0125);
 const towerBulbs = bulbString(tower, tower.userData.extra.map(([x, y]) => onSheet(tower, x, y).setZ(.012)), .0135);
@@ -547,8 +579,12 @@ function cfSpawn(x, y, z, vx = 0, vy = 0, vz = 0) {
   c.s.set((Math.random() - .5) * 9, (Math.random() - .5) * 9, (Math.random() - .5) * 6); c.live = true; c.landed = false;
 }
 let openAmt = 0, noteAmt = 0;
+function coverTop(x, z) { // what a falling piece lands on: the ribbon, the street behind the window or the red sheet
+  const px = (x / CW + .5) * S.COVER.W, py = (z - BZ0) / CH * S.COVER.H, { L, R, shoulder, bottom } = S.COVER;
+  return .014 + (px > 160 && px < 928 && py > 480 && py < 705 ? COVER_UP + .034 : px > L && px < R && py > shoulder && py < bottom ? .068 : COVER_UP + .002);
+}
 function groundY(x, z) {
-  if (Math.abs(x) < BX && z > BZ0 && z < BZ1) return openAmt < .5 ? LID_Y + .014 : BASE_T + .002;
+  if (Math.abs(x) < BX && z > BZ0 && z < BZ1) return openAmt < .5 ? LID_Y + coverTop(x, z) : BASE_T + .002;
   if (noteAmt > .9 && Math.abs(x) < NW / 2 && z > NOTE_Z1 && z < NOTE_Z1 + NH * 2) return .012;
   return .002;
 }
@@ -597,6 +633,7 @@ function goLow() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1));
   for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = 0; t.dispose(); }
   bloom.enabled = false; shine.visible = false;
+  for (const m of coverSheets.children) if (m.material.alphaToCoverage) { m.material.alphaToCoverage = false; m.material.needsUpdate = true; }
   renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
   resize(); document.documentElement.dataset.low = '1';
 }
@@ -642,6 +679,8 @@ function foldAt(t) {
     pivot.rotation.x = Math.PI / 2 * (1 - k) + settle * Math.sin(i * 2.1);
     pivot.visible = up > .01; // tips must not peek out of a shut card
   });
+  // draw only the side of the lid that can be seen
+  sign.visible = ornaments.visible = up > .003; coverSheets.visible = up < .97;
   // extras that would stick out of a shut card come up afterwards
   const c = easeBack(win(t, ...TL.crest)); crest.visible = c > 0; crest.position.y = lerp(CH - CREST_H / 2 - .1, CH + CREST_H / 2 - .03, c);
   digits.forEach((g, i) => { const k = easeBack(win(t, TL.digits + i * .16, .7)); g.visible = k > 0; g.scale.setScalar(Math.max(k, .001)); g.rotation.z = Math.sin(time * 1.1 + i * 1.3) * .03 * k; });
@@ -681,7 +720,7 @@ function applyTimeline(t) {
   noteAt(t);
   stageLight.intensity = lerp(0, 3.2, easeIO(win(t, 1.2, 3)));
   glow.intensity = lerp(0, .6, win(t, 1.5, 3));
-  shine.material.uniforms.uAmt.value = .4 * win(t, 1.6, 2);
+  shine.material.uniforms.uAmt.value = .4 * win(t, 1.6, 2); shine.visible = !low && t > 1.6;
 }
 
 function openCard() {
@@ -834,6 +873,7 @@ function frame() {
 
   // marquee bulbs: a wave of light runs round the sign, each bulb fading right down and coming back; all light up at midnight
   const flash = midnightDone ? Math.max(0, 1 - (tOpen - MIDNIGHT) / 1.5) : 0;
+  if (coverSheets.visible) coverBulbs(0, .6);
   signBulbs(flash); wheelBulbs(flash, .7); garlandBulbs(flash); towerBulbs(flash, .75); cakeBulbs(flash, .75);
 
   // a soft band of light glides over the gold, a little more as the finger moves
