@@ -200,19 +200,100 @@ export function skyline(ctx, mode, W, H) {
 }
 
 /* ============ lid, outside: the cover you tap ============ */
-export function cover(ctx, mode, W, H) {
-  const b = brush(ctx, mode), cx = W / 2;
+// A paper shadow box: a window cut in the red front sheet looks into the street at night. All sheets are drawn in the
+// same coordinates, those of the whole cover (1088 × 748), and main.js stacks them with a gap between each.
+export const COVER = { W: 1088, H: 748, L: 150, R: 938, top: 82, shoulder: 192, bottom: 560 };
+const coverWindow = d => { // the window's outline with a loaf-shaped top; d > 0 makes it smaller, d < 0 larger
+  const { W, L, R, top, shoulder, bottom } = COVER, c = W / 2, l = L + d, r = R - d, t = top + d, s = shoulder + d, b = bottom - d, q = Math.max(6, 28 - d);
+  return `M${c} ${t} C${c + 118 - d * .5} ${t} ${c + 172 - d} ${t + 8} ${c + 226 - d} ${s} L${r - q} ${s} Q${r} ${s} ${r} ${s + q} L${r} ${b - q} Q${r} ${b} ${r - q} ${b} L${l + q} ${b} Q${l} ${b} ${l} ${b - q} L${l} ${s + q} Q${l} ${s} ${l + q} ${s} L${c - 226 + d} ${s} C${c - 172 + d} ${t + 8} ${c - 118 + d * .5} ${t} ${c} ${t}Z`;
+};
+function alongPath(d, step) { // points spaced evenly along an SVG path
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d);
+  const L = p.getTotalLength(), n = Math.round(L / step);
+  return Array.from({ length: n }, (_, i) => { const q = p.getPointAtLength(i / n * L); return [q.x, q.y]; });
+}
+function stamp(ctx, mode, draw, w, h, x, y, s, trim = 0) { // another sheet's art, made smaller, standing with the middle of its foot on (x,y)
+  let c = document.createElement('canvas'); c.width = Math.ceil(w * s); c.height = Math.ceil(h * s);
+  const g = c.getContext('2d'); g.scale(s, s); const pts = draw(g, mode, w, h);
+  if (trim) c = foilTrim(c, mode, trim);
+  const x0 = x - w * s / 2, y0 = y - h * s; ctx.drawImage(c, x0, y0);
+  return (pts || []).map(([u, v]) => [x0 + u * s, y0 + v * s]);
+}
+export function coverSky(ctx, mode) { // the bottom of the box
+  const b = brush(ctx, mode), r = rng(47), { W, L, R, top, bottom } = COVER;
+  const g = ctx.createLinearGradient(0, top, 0, bottom);
+  for (const [k, c, l] of [[0, '#1b1a4e', '#0a0a22'], [.5, '#3a2272', '#170f38'], [1, '#a03a58', '#2c1024']]) g.addColorStop(k, b.glow ? l : c);
+  ctx.fillStyle = b.art || b.glow ? g : PAPER; ctx.fillRect(0, 0, W, COVER.H);
+  if (b.art) for (let i = 0; i < 150; i++) { ctx.fillStyle = `rgba(255,240,215,${.2 + r() * .6})`; disc(ctx, L + r() * (R - L), top + r() * 330, .8 + r() * 1.6); }
+  for (const [x, y, q] of [[196, 330, 10], [262, 236, 8], [832, 238, 9], [900, 318, 8], [402, 214, 8], [700, 190, 8]]) { ctx.fillStyle = b.gold(x - q, y - q, x + q, y + q); star(ctx, x, y, q, 4, .26); ctx.fill(); }
+}
+export function coverFar(ctx, mode) { // pantry jars and loaves as far rooftops
+  ctx.save(); ctx.translate(COVER.L - 40, COVER.bottom - 216); ctx.scale(.62, .62); skyline(ctx, mode, 1400, 415); ctx.restore();
+}
+export function coverStreet(ctx, mode) { // the same buildings that stand up inside
+  const b = brush(ctx, mode), y = COVER.bottom + 14, lights = [];
+  lights.push(...stamp(ctx, mode, cakeTower, 224, 469, 212, y, .5, 2));
+  stamp(ctx, mode, wheelLegs, 292, 333, 836, y, .5); stamp(ctx, mode, wheel, 326, 326, 836, y - 84, .5);
+  for (const [a, i] of [[-1.25, 0], [-.42, 3], [.42, 1], [1.25, 2]]) stamp(ctx, mode, (g, m, W, H) => gondola(g, m, W, H, i), 92, 102, 836 + Math.sin(a) * 76, y - 166 - Math.cos(a) * 76 + 43, .42);
+  stamp(ctx, mode, shop, 286, 156, 822, y, .62, 2);
+  ctx.fillStyle = b.P('#a8602c'); ctx.beginPath(); ctx.moveTo(280, y); ctx.lineTo(280, y - 96); ctx.bezierCurveTo(268, y - 146, 310, y - 146, 330, y - 142); ctx.bezierCurveTo(352, y - 146, 392, y - 146, 380, y - 96); ctx.lineTo(380, y); ctx.closePath(); ctx.fill(); ctx.strokeStyle = b.gold(270, y - 146, 390, y); ctx.lineWidth = 3; ctx.stroke();
+  if (b.art) { ctx.strokeStyle = '#e8b878'; ctx.lineWidth = 5; ctx.lineCap = 'round'; for (const k of [304, 330, 356]) { ctx.beginPath(); ctx.moveTo(k - 7, y - 124); ctx.lineTo(k + 7, y - 134); ctx.stroke(); } }
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) litWindow(ctx, b, 296 + i * 26, y - 104 + j * 40, 15, 24, i + j !== 3);
+  stamp(ctx, mode, tower, TOWER.w, TOWER.h, COVER.W / 2, y, .44, 2);
+  const cx = COVER.W / 2, cy = y - (TOWER.h - TOWER.cy) * .44; // five to midnight
+  ctx.lineCap = 'round'; for (const [a, l, w] of [[-.042, 17, 4.4], [-.524, 27, 3]]) { ctx.strokeStyle = b.P('#3b1d12'); ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(a) * l, cy - Math.cos(a) * l); ctx.stroke(); } ctx.lineCap = 'butt';
+  ctx.fillStyle = b.P('#c92127'); disc(ctx, cx, cy, 3.4);
+  beads(ctx, b, lights, 2.4);
+}
+export function coverIcing(ctx, mode) { // icing runs down from the top of the window
+  const b = brush(ctx, mode), cream = b.P('#f0dfbd'), { L, R } = COVER;
+  ctx.fillStyle = cream; ctx.fill(new Path2D(coverWindow(-30)));
+  ctx.globalCompositeOperation = 'destination-out'; ctx.fill(new Path2D(coverWindow(11))); ctx.globalCompositeOperation = 'source-over';
+  const edge = alongPath(coverWindow(6), 2).filter(([x, y]) => y < COVER.shoulder + 9), len = [20, 34, 15, 27, 42, 18, 30, 13, 36, 22];
+  for (let x = L + 30, i = 0; x < R - 20; x += 29.2, i++) {
+    if (Math.abs(Math.abs(x - COVER.W / 2) - 205) < 30) continue; // too steep here for a drip
+    const y = edge.reduce((m, p) => (Math.abs(p[0] - x) < Math.abs(m[0] - x) ? p : m))[1], l = len[i % 10] * (Math.abs(x - COVER.W / 2) < 215 ? .55 : 1);
+    ctx.fillStyle = cream; rr(ctx, x - 11, y - 8, 22, 18 + l, 11); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x - 18, y - 4); ctx.lineTo(x + 18, y - 4); ctx.quadraticCurveTo(x + 10, y + 6, x + 10, y + 14); ctx.lineTo(x - 10, y + 14); ctx.quadraticCurveTo(x - 10, y + 6, x - 18, y - 4); ctx.fill();
+    if (b.art) { ctx.strokeStyle = 'rgba(255,252,240,.8)'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x - 5, y + 3); ctx.lineTo(x - 5, y + l * .6); ctx.stroke(); ctx.lineCap = 'butt'; }
+  }
+}
+export function coverFront(ctx, mode) { // the red sheet with the window cut out
+  const b = brush(ctx, mode), { W, H } = COVER, cx = W / 2;
   ctx.fillStyle = b.P('#b81d24'); ctx.fillRect(0, 0, W, H);
-  if (b.art) { const g = ctx.createRadialGradient(cx, H * .45, 60, cx, H / 2, W * .62); g.addColorStop(0, 'rgba(255,120,90,.18)'); g.addColorStop(1, 'rgba(50,0,6,.5)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
-  ctx.strokeStyle = b.gold(0, 0, W, H); ctx.lineWidth = 8; ctx.strokeRect(24, 24, W - 48, H - 48); ctx.lineWidth = 2.5; ctx.strokeRect(40, 40, W - 80, H - 80);
-  // two sheaves of wheat curve round the title
-  for (const k of [-1, 1]) for (let i = 0; i < 7; i++) { const a = 2.62 - i * .33, R = 262; wheat(ctx, b, cx + k * Math.sin(a) * R * 1.22, H / 2 + 8 - Math.cos(a) * R, k * (a - 1.05) - k * .35, 46, .95); }
-  croissant(ctx, b, cx, 178, 52, 0, true);
-  ctx.fillStyle = b.gold(cx, 210, cx, 410, false); label(ctx, 'Happy', cx, 262, '86px Limelight'); label(ctx, 'New Year', cx, 354, '104px Limelight', 450);
-  ctx.fillStyle = b.P('#f4e8cf'); label(ctx, '2027', cx, 446, '70px Limelight');
-  label(ctx, 'หจก. เกียรติวัฒนานครสวรรค์', cx, 532, '600 34px Sarabun', 420);
-  strawberry(ctx, b, cx, 600, 1.9); cherry(ctx, b, cx - 52, 604, 13); cherry(ctx, b, cx + 52, 604, 13);
-  for (const [x, y] of [[82, 82], [W - 82, 82], [82, H - 82], [W - 82, H - 82]]) { ctx.fillStyle = b.gold(x - 22, y - 22, x + 22, y + 22); star(ctx, x, y, 24, 8, .5); ctx.fill(); }
+  if (b.art) { // quilted like the cake inside, darker towards the corners
+    ctx.strokeStyle = 'rgba(255,150,120,.13)'; ctx.lineWidth = 1.8; for (let k = -H; k < W; k += 34) { ctx.beginPath(); ctx.moveTo(k, 0); ctx.lineTo(k + H, H); ctx.moveTo(k + H, 0); ctx.lineTo(k, H); ctx.stroke(); }
+    const g = ctx.createRadialGradient(cx, H * .5, 200, cx, H / 2, W * .62); g.addColorStop(0, 'rgba(60,0,8,0)'); g.addColorStop(1, 'rgba(50,0,6,.5)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  ctx.strokeStyle = b.gold(0, 0, W, H); ctx.lineWidth = 9; ctx.strokeRect(17, 17, W - 34, H - 34); ctx.lineWidth = 2.5; ctx.strokeRect(30, 30, W - 60, H - 60);
+  for (const k of [-1, 1]) { // an ear of wheat bends up each side of the window
+    const P = [[330, 712], [452, 690], [474, 560], [470, 300]], q = (t, i) => { const u = 1 - t; return u * u * u * P[0][i] + 3 * u * u * t * P[1][i] + 3 * u * t * t * P[2][i] + t * t * t * P[3][i]; };
+    ctx.strokeStyle = b.gold(cx + k * 330, 700, cx + k * 480, 300); ctx.lineWidth = 4; ctx.beginPath(); for (let t = 0; t <= 1.001; t += .05) ctx.lineTo(cx + k * q(t, 0), q(t, 1)); ctx.stroke();
+    for (let i = 2; i <= 21; i++) { const t = i / 21, x = cx + k * q(t, 0), y = q(t, 1), a = Math.atan2(k * (q(t, 0) - q(t - .02, 0)), -(q(t, 1) - q(t - .02, 1))), z = 1.5 - .55 * t;
+      for (const m of i === 21 ? [0] : [-1, 1]) at(ctx, x, y, a + m * .55, z, () => { ctx.fillStyle = b.gold(-6, -18, 6, 2); ctx.beginPath(); ctx.ellipse(m * 3, -10, 4.6, 10.5, 0, 0, TAU); ctx.fill(); if (b.art) { ctx.strokeStyle = 'rgba(100,50,10,.55)'; ctx.lineWidth = 1; ctx.stroke(); } }); }
+  }
+  for (const k of [-1, 1]) sprinkleBurst(ctx, { ...b, lit: c => b.P(c) }, cx + k * 408, 112, 44, ['#e9c46a', '#f4e8cf'], 20);
+  ctx.fillStyle = b.gold(0, 0, W, H); ctx.fill(new Path2D(coverWindow(-40))); ctx.fillStyle = b.P('#4a0c14'); ctx.fill(new Path2D(coverWindow(-35)));
+  ctx.fillStyle = b.gold(W, 0, 0, H); ctx.fill(new Path2D(coverWindow(-7)));
+  ctx.globalCompositeOperation = 'destination-out'; ctx.fill(new Path2D(coverWindow(0))); ctx.globalCompositeOperation = 'source-over';
+  return b.art ? alongPath(coverWindow(-21), 33) : null; // where the bulbs go
+}
+export function coverTitle(ctx, mode) {
+  const b = brush(ctx, mode), cx = COVER.W / 2; ctx.lineJoin = 'round';
+  for (const [s, y, size] of [['Happy', 176, 84], ['New Year', 282, 114]]) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${size}px Limelight`;
+    ctx.strokeStyle = b.P('#9a5a18'); ctx.lineWidth = 9; ctx.strokeText(s, cx, y);
+    const g = ctx.createLinearGradient(0, y - size * .4, 0, y + size * .4); g.addColorStop(0, b.glow ? '#5c4a2c' : '#fff0c4'); g.addColorStop(1, b.glow ? '#6a4416' : '#ffc862');
+    ctx.fillStyle = b.art || b.glow ? g : PAPER; ctx.fillText(s, cx, y);
+  }
+}
+export function coverRibbon(ctx, mode) { // the year as iced cookies, standing on a ribbon with the shop's name
+  const b = brush(ctx, mode), cx = COVER.W / 2, y = 594, h = 92, w = 336;
+  for (const k of [-1, 1]) { ctx.fillStyle = b.P('#c9ab78'); poly(ctx, [[cx + k * (w - 26), y + 16], [cx + k * (w + 50), y + 16], [cx + k * (w + 26), y + 16 + h / 2], [cx + k * (w + 50), y + 16 + h], [cx + k * (w - 26), y + 16 + h]]); ctx.fill(); ctx.fillStyle = b.P('#7d5a30'); poly(ctx, [[cx + k * w, y + h - 1], [cx + k * (w - 26), y + h - 1], [cx + k * (w - 26), y + h + 16]]); ctx.fill(); }
+  ctx.fillStyle = b.P('#f0dfbd'); ctx.fillRect(cx - w, y, w * 2, h);
+  ctx.fillStyle = b.gold(cx - w, 0, cx + w, 0); ctx.fillRect(cx - w, y + 6, w * 2, 3.5); ctx.fillRect(cx - w, y + h - 9.5, w * 2, 3.5);
+  ctx.fillStyle = b.P('#8f141a'); label(ctx, 'หจก. เกียรติวัฒนานครสวรรค์', cx, y + h / 2 + 3, '700 56px Sarabun', w * 2 - 44);
+  [...'2027'].forEach((ch, i) => { const dx = (i - 1.5) * 84; ctx.save(); ctx.translate(cx + dx, y + 8 + Math.abs(i - 1.5) * 3); ctx.rotate((i - 1.5) * .06); stamp(ctx, mode, (g, m, W, H) => digit(g, m, W, H, ch), 92, 112, 0, 0, 1, 3); ctx.restore(); });
 }
 
 /* ============ crest: a scored loaf rising like the sun, with a fan of wheat ============ */
