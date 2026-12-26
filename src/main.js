@@ -153,6 +153,15 @@ function popPopper() {
 }
 $('popper').addEventListener('click', popPopper);
 
+/* ---------------- visitor counts ---------------- */
+// Each step is sent to GoatCounter once per page load. If its script is blocked or slow, the card carries on without it.
+const counted = new Set(), PREVIEW = new URLSearchParams(location.search).has('at');
+function countStep(path, title) {
+  if (counted.has(path) || PREVIEW) return; counted.add(path);
+  const send = () => window.goatcounter?.count?.({ path, title, event: true });
+  if (window.goatcounter?.count) send();
+  else document.querySelector('script[data-goatcounter]')?.addEventListener('load', send, { once: true });
+}
 // the letter starts typing when it is on screen; the holiday rows appear once, in order
 {
   const go = el => { el.classList.add('in'); if (el.id === 'letter') writeLetter(); if (el.id === 'notice') setTimeout(popPopper, 650); };
@@ -162,6 +171,19 @@ $('popper').addEventListener('click', popPopper);
     const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); go(e.target); } }), { threshold: .25 });
     els.forEach(e => io.observe(e));
   }
+}
+// "read on" = the section reaches the middle of the screen; the page's own small glide after the show is too short for that.
+// While the letter is typing it is folded short and the holidays sit right under it, so they only count once it is finished.
+if ('IntersectionObserver' in window) {
+  const letter = $('letter'), notice = $('notice');
+  const reached = el => el.getBoundingClientRect().top < innerHeight / 2;
+  const check = () => {
+    if (reached(letter)) countStep('3-read-letter', '3. เลื่อนอ่านจดหมาย');
+    if (reached(notice) && !letter.classList.contains('writing')) countStep('4-see-holidays', '4. ดูวันหยุดและที่ติดต่อร้าน');
+  };
+  const io = new IntersectionObserver(check, { rootMargin: '0px 0px -50% 0px' });
+  io.observe(letter); io.observe(notice);
+  new MutationObserver(check).observe(letter, { attributes: true, attributeFilter: ['class'] });
 }
 
 // draw paper art only after the fonts are in (Thai + deco fonts)
@@ -725,6 +747,7 @@ function applyTimeline(t) {
 
 function openCard() {
   if (state !== 'closed') return;
+  countStep('2-tap-card', '2. แตะเปิดการ์ด');
   state = 'opening'; tOpen = 0; midnightDone = false; uiShown = false; lastCount = null;
   $('openBtn').hidden = true; $('after').hidden = true; $('tapHint').hidden = true;
   unsettleCardConfetti();
