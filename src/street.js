@@ -207,10 +207,25 @@ const coverWindow = d => { // the window's outline with a loaf-shaped top; d > 0
   const { W, L, R, top, shoulder, bottom } = COVER, c = W / 2, l = L + d, r = R - d, t = top + d, s = shoulder + d, b = bottom - d, q = Math.max(6, 28 - d);
   return `M${c} ${t} C${c + 118 - d * .5} ${t} ${c + 172 - d} ${t + 8} ${c + 226 - d} ${s} L${r - q} ${s} Q${r} ${s} ${r} ${s + q} L${r} ${b - q} Q${r} ${b} ${r - q} ${b} L${l + q} ${b} Q${l} ${b} ${l} ${b - q} L${l} ${s + q} Q${l} ${s} ${l + q} ${s} L${c - 226 + d} ${s} C${c - 172 + d} ${t + 8} ${c - 118 + d * .5} ${t} ${c} ${t}Z`;
 };
-function alongPath(d, step) { // points spaced evenly along an SVG path
-  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d);
-  const L = p.getTotalLength(), n = Math.round(L / step);
-  return Array.from({ length: n }, (_, i) => { const q = p.getPointAtLength(i / n * L); return [q.x, q.y]; });
+// Points spaced evenly along an SVG path made of absolute M, L, Q, C and Z. Worked out here because the browser's own
+// getPointAtLength starts from the beginning for every point: on a slow phone that alone held the card up for seconds.
+function alongPath(d, step) {
+  const P = [], D = [0], add = (x, y) => { const q = P[P.length - 1]; if (q) D.push(D[D.length - 1] + Math.hypot(x - q[0], y - q[1])); P.push([x, y]); };
+  for (const [, c, nums] of d.matchAll(/([MLQCZ])([^MLQCZ]*)/g)) {
+    const n = (nums.match(/-?[\d.]+(?:e-?\d+)?/g) || []).map(Number), [x0, y0] = P[P.length - 1] || [];
+    if (c === 'M' || c === 'L') add(n[0], n[1]);
+    else if (c === 'Z') add(...P[0]);
+    else for (let i = 1; i <= 64; i++) {
+      const t = i / 64, u = 1 - t, k = c === 'Q' ? [u * u, 2 * u * t, t * t] : [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t], v = [x0, y0, ...n];
+      add(k.reduce((a, q, m) => a + q * v[m * 2], 0), k.reduce((a, q, m) => a + q * v[m * 2 + 1], 0));
+    }
+  }
+  const L = D[D.length - 1], n = Math.round(L / step); let j = 1;
+  return Array.from({ length: n }, (_, i) => {
+    const s = i / n * L; while (j < P.length - 1 && D[j] < s) j++;
+    const k = (s - D[j - 1]) / (D[j] - D[j - 1] || 1), a = P[j - 1], b = P[j];
+    return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  });
 }
 function stamp(ctx, mode, draw, w, h, x, y, s, trim = 0) { // another sheet's art, made smaller, standing with the middle of its foot on (x,y)
   let c = document.createElement('canvas'); c.width = Math.ceil(w * s); c.height = Math.ceil(h * s);
