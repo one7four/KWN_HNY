@@ -1,3 +1,9 @@
+/* fonts from Google Fonts (OFL), cut down to Thai and Latin and served from our own site so the card waits for one server only */
+@font-face{font-family:'Limelight';font-weight:400;font-display:swap;src:url(./assets/fonts/limelight.woff2) format('woff2')}
+@font-face{font-family:'Josefin Sans';font-weight:400 600;font-display:swap;src:url(./assets/fonts/josefin.woff2) format('woff2')}
+@font-face{font-family:'Sarabun';font-weight:400;font-display:swap;src:url(./assets/fonts/sarabun-400.woff2) format('woff2')}
+@font-face{font-family:'Sarabun';font-weight:600;font-display:swap;src:url(./assets/fonts/sarabun-600.woff2) format('woff2')}
+@font-face{font-family:'Sarabun';font-weight:700;font-display:swap;src:url(./assets/fonts/sarabun-700.woff2) format('woff2')}
 :root{
   --red:#c92127; --red-d:#8f141a; --red-dd:#4e0a0e;
   --cream:#e5cea4; --cream-l:#f4e8cf; --cream-d:#c9ac7a;

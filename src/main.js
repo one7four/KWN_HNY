@@ -188,7 +188,7 @@ if ('IntersectionObserver' in window) {
 
 // draw paper art only after the fonts are in (Thai + deco fonts)
 // the font stylesheet must be in first: until then the browser knows no such fonts and load() returns at once, empty-handed
-const fontSheet = document.querySelector('link[rel="stylesheet"][href*="fonts.googleapis"]');
+const fontSheet = document.querySelector('link[rel="stylesheet"]');
 await Promise.race([
   new Promise(r => { if (!fontSheet || fontSheet.sheet) return r(); fontSheet.addEventListener('load', r); fontSheet.addEventListener('error', r); })
     .then(() => Promise.all(['400 20px Limelight', '700 20px Sarabun', '600 20px "Josefin Sans"', '400 20px Sarabun', '600 20px Sarabun', '400 20px "Josefin Sans"'].map(f => document.fonts.load(f, 'Aกข')))),
@@ -212,6 +212,7 @@ renderer.setPixelRatio(DPR);
 // otherwise switched on by the frame-rate check in frame() if the phone can't keep up
 const FULL = new URLSearchParams(location.search).has('full'); // testing: never drop to low-power
 let low = new URLSearchParams(location.search).has('low') || (navigator.deviceMemory || 8) <= 2;
+renderer.debug.checkShaderErrors = false; // asking for errors makes the browser stop and wait for every shader
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
@@ -256,6 +257,16 @@ scene.add(stageLight, stageLight.target);
 const glow = new THREE.PointLight(0xffb36b, 0, 4, 1.6); glow.position.set(0, 1.6, 1.25); scene.add(glow);
 
 /* ---------------- textures ---------------- */
+// Sharpness of the drawings. A phone shows about 180-220 pixels per world unit and the art has 340 (S.U), so phones
+// get 70% (still more than the screen shows) and low-power phones 50%. Drawing and uploading it is most of the wait.
+const ART = low ? .5 : mobile ? .7 : 1;
+// The card's inside is built in small steps while the cover is already on screen: rest() lets the browser
+// draw and react to taps once a step has used up its time.
+let restAt = 0;
+async function rest() {
+  if (performance.now() - restAt < 24) return;
+  await new Promise(r => setTimeout(r)); restAt = performance.now();
+}
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
 function canvasTex(c, srgb = true) {
   const t = new THREE.CanvasTexture(c);
@@ -263,10 +274,13 @@ function canvasTex(c, srgb = true) {
   t.anisotropy = Math.min(8, maxAniso);
   return t;
 }
+// hand a drawing to the graphics chip now, in its own step, instead of all of them together in the first frame
+const upload = t => { renderer.initTexture(t); return t; };
 function paperPair(draw, w = T.PX, h = T.PH) {
-  const a = T.makeCanvas(w, h), b = T.makeCanvas(w, h);
-  const extra = draw(a.getContext('2d'), 'color'); draw(b.getContext('2d'), 'mask');
-  return { map: canvasTex(a), mask: canvasTex(b, false), extra };
+  // the print stays at full size, it is there to be read; the foil map does not need it
+  const a = T.makeCanvas(w, h), b = T.makeCanvas(Math.round(w * .5), Math.round(h * .5)), g = b.getContext('2d'); g.scale(.5, .5);
+  const extra = draw(a.getContext('2d'), 'color'); draw(g, 'mask');
+  return { map: upload(canvasTex(a)), mask: upload(canvasTex(b, false)), extra };
 }
 function paperMat({ map, mask, glow }) {
   return new THREE.MeshStandardMaterial({ map, metalnessMap: mask, roughnessMap: mask, metalness: 1, roughness: 1, alphaTest: .5, ...(glow && { emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: .8 }) });
@@ -303,8 +317,8 @@ function piece(draw, w, h, { trim = 0, thick = .014, glow = true } = {}) { // gl
     const extra = draw(g, mode, W, H);
     return [trim ? S.foilTrim(c, mode, trim * k) : c, extra];
   };
-  const [color, extra] = make('color'), [mask] = make('mask', .5), [glowC] = glow ? make('glow', .5) : [];
-  const mesh = paperMesh({ map: canvasTex(color), mask: canvasTex(mask, false), glow: glowC && canvasTex(glowC) }, w, h, thick);
+  const [color, extra] = make('color', ART), [mask] = make('mask', ART * .5), [glowC] = glow ? make('glow', ART * .5) : [];
+  const mesh = paperMesh({ map: upload(canvasTex(color)), mask: upload(canvasTex(mask, false)), glow: glowC && upload(canvasTex(glowC)) }, w, h, thick);
   mesh.userData = { extra, W, H, w, h };
   return mesh;
 }
@@ -329,6 +343,8 @@ const LID_Y = BASE_T + .075;           // height of the shut lid; the folded pie
       new THREE.MeshStandardMaterial({ color: col, roughness: col === 0xd4a648 ? .35 : .85, metalness: col === 0xd4a648 ? 1 : 0 }));
     m.position.set(0, h * (i + .5), (BZ0 + BZ1) / 2); m.castShadow = m.receiveShadow = true; scene.add(m);
   });
+}
+function buildFloor() { // under the shut lid, so it belongs to the inside
   const fc = T.makeCanvas(1024, 704); S.floor(fc.getContext('2d'));
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(BX * 2 - .04, BZ1 - BZ0 - .04), new THREE.MeshStandardMaterial({ map: canvasTex(fc), roughness: .5 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(0, BASE_T + .0008, (BZ0 + BZ1) / 2); floor.receiveShadow = true; scene.add(floor);
@@ -359,17 +375,18 @@ shine.rotation.x = -Math.PI / 2; shine.position.set(0, BASE_T + .0016, (BZ0 + BZ
 const NW = 2.5, NH = NW * T.NOTE_PX[1] / T.NOTE_PX[0];
 const note = new THREE.Group(); scene.add(note);
 const NOTE_Z0 = -.4, NOTE_Z1 = 1.12;
-let notePanelB;
-{
+const notePanelB = new THREE.Group(); notePanelB.position.set(0, .006, NH); note.add(notePanelB);
+async function buildNote() {
   const A = paperPair(T.drawNoteA, ...T.NOTE_PX), B = paperPair(T.drawNoteB, ...T.NOTE_PX);
   const a = new THREE.Mesh(new THREE.PlaneGeometry(NW, NH), paperMat(A));
   a.rotation.x = -Math.PI / 2; a.position.set(0, .003, NH / 2); a.receiveShadow = true; a.castShadow = true; note.add(a);
-  notePanelB = new THREE.Group(); notePanelB.position.set(0, .006, NH); note.add(notePanelB);
+  await rest();
   const b = new THREE.Mesh(new THREE.PlaneGeometry(NW, NH), paperMat(B));
   b.rotation.x = -Math.PI / 2; b.position.set(0, -.003, NH / 2); b.castShadow = true; b.receiveShadow = true;
   const bBack = new THREE.Mesh(new THREE.PlaneGeometry(NW, NH), paperMat(paperPair(T.drawNoteBack, ...T.NOTE_PX)));
   bBack.rotation.x = Math.PI / 2; bBack.position.set(0, -.0045, NH / 2);
   notePanelB.add(b, bBack);
+  await rest();
   // a snapshot of the shop, taped beside the greeting
   const ph = piece(S.photo, .74, .5, { thick: 0 }), tape = new THREE.Mesh(new THREE.PlaneGeometry(.2, .065), new THREE.MeshStandardMaterial({ color: 0xf2a0a8, roughness: .7, transparent: true, opacity: .85 }));
   ph.rotation.set(-Math.PI / 2, 0, -.07); ph.position.set(.76, .011, NH * .54); note.add(ph);
@@ -415,11 +432,6 @@ function bulbString(parent, pts, size, tints) { // pts: Vector3[]; a wave of lig
 }
 
 const lid = new THREE.Group(); scene.add(lid);
-{
-  const inside = piece(S.backdrop, CW, CH, { thick: 0 }); inside.position.y = CH / 2; lid.add(inside);
-}
-const ornaments = piece(S.ornaments, CW, 1.2); ornaments.position.set(0, CH - .66, .04); lid.add(ornaments);
-
 // the cover: sheets stacked with gaps, so the window has real depth and its layers shift as the view moves
 const COVER_UP = .115; // height of the red front sheet above the lid
 const cover = new THREE.Group(), coverSheets = new THREE.Group(); cover.add(coverSheets); lid.add(cover);
@@ -448,80 +460,115 @@ let coverBulbs;
   }
   const box = new THREE.Mesh(mergeGeometries(walls), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 })); box.castShadow = box.receiveShadow = true; cover.add(box);
 }
-const CREST_H = .66, crest = new THREE.Group(); lid.add(crest);
-{
-  const rays = piece(S.crestRays, 1.56, .78), loaf = piece(S.crest, 1.3, CREST_H);
-  rays.position.set(0, .06, -.05); loaf.position.z = -.018; crest.add(rays, loaf);
-}
-const sign = piece(S.sign, 1.72, .68, { thick: .03 }); sign.position.set(0, 1.75, .085); lid.add(sign);
-{ const words = piece(S.signText, 1.72, .68, { thick: .02 }); words.position.z = .032; sign.add(words); }
-
-// the street, from the back to the front
-standUp(piece(S.skyline, 3.12, 1.22), 0, -1.07, .05);
-standUp(piece(S.street, 3.1, 1.0, { trim: 3 }), 0, -.93, .1);
-const cakeTower = piece(S.cakeTower, .66, 1.38, { trim: 3 }); standUp(cakeTower, -1.16, -.76, .18);
-const tower = piece(S.tower, S.TOWER.w / S.U, S.TOWER.h / S.U, { trim: 3, thick: .024 }); standUp(tower, 0, -.58, .25);
-standUp(piece(S.shop, .84, .46, { trim: 2 }), 1.12, -.6, .34);
-standUp(piece(S.counter, .86, .5, { trim: 2 }), 0, -.36, .4);
-standUp(piece(S.fence, 3.02, .36), 0, -.24, .45);
-const lampL = piece(S.lamp, .3, .95), lampR = lampL.clone();
-standUp(lampL, -1.47, .08, .5); standUp(lampR, 1.47, .08, .5);
-const bakerL = piece((g, m, W, H) => S.baker(g, m, W, H, 'whisk'), .42, .68, { trim: 2 }), bakerR = piece((g, m, W, H) => S.baker(g, m, W, H, 'cupcake'), .42, .68, { trim: 2 });
-const bakers = [bakerL, bakerR]; standUp(bakerL, -.66, .1, .6); standUp(bakerR, .68, .14, .6);
-standUp(piece(S.cornerL, .62, .62, { trim: 3 }), -1.26, .32, .7); standUp(piece(S.cornerR, .58, .58, { trim: 3 }), 1.28, .32, .7);
-
-// bakery wheel: the legs stand up with the street, the rim turns, the gondolas stay level
-const WHEEL = { x: 1.08, y: .98, r: .45 }, wheelSpin = new THREE.Group(), gondolas = [];
-{
-  const legs = piece(S.wheelLegs, .86, .98), p = standUp(legs, WHEEL.x, -.7, .3);
-  const rim = piece(S.wheel, WHEEL.r * 2 + .06, WHEEL.r * 2 + .06); wheelSpin.add(rim); wheelSpin.position.set(WHEEL.x, WHEEL.y, .03); p.add(wheelSpin);
-  const cars = [0, 1, 2, 3].map(i => piece((g, m, W, H) => S.gondola(g, m, W, H, i), .27, .3));
-  for (let i = 0; i < 8; i++) {
-    const a = i / 8 * Math.PI * 2, g = i < 4 ? cars[i] : cars[i - 4].clone(), hang = new THREE.Group();
-    g.position.y = -.08; g.scale.setScalar(.82); hang.position.set(Math.cos(a) * WHEEL.r, Math.sin(a) * WHEEL.r, .025); hang.add(g); wheelSpin.add(hang); gondolas.push(hang);
+/* ---------------- the inside ---------------- */
+// Everything hidden under the shut cover. It is built after the cover is on screen (see boot), so nobody waits for it
+// behind the loading text. Until `built` is true the timeline leaves these parts alone.
+const CREST_H = .66, WHEEL = { x: 1.08, y: .98, r: .45 }, wheelSpin = new THREE.Group(), gondolas = [], digits = [], hands = {};
+let built = false, ornaments, crest, sign, cakeTower, tower, bakers, garland, signBulbs, wheelBulbs, towerBulbs, cakeBulbs, garlandBulbs;
+async function buildInside() {
+  restAt = 0; await rest();
+  buildFloor(); await rest();
+  const inside = piece(S.backdrop, CW, CH, { thick: 0 }); inside.position.y = CH / 2; lid.add(inside);
+  await rest();
+  ornaments = piece(S.ornaments, CW, 1.2); ornaments.position.set(0, CH - .66, .04); ornaments.visible = false; lid.add(ornaments);
+  await rest();
+  crest = new THREE.Group(); crest.visible = false; lid.add(crest);
+  {
+    const rays = piece(S.crestRays, 1.56, .78), loaf = piece(S.crest, 1.3, CREST_H);
+    rays.position.set(0, .06, -.05); loaf.position.z = -.018; crest.add(rays, loaf);
   }
-}
+  await rest();
+  sign = piece(S.sign, 1.72, .68, { thick: .03 }); sign.position.set(0, 1.75, .085); sign.visible = false; lid.add(sign);
+  await rest();
+  { const words = piece(S.signText, 1.72, .68, { thick: .02 }); words.position.z = .032; sign.add(words); }
 
-// 2027: iced cookies on sticks, they spring up one by one
-const digits = [];
-{
-  const stick = new THREE.MeshStandardMaterial({ color: 0xf1e2c4, roughness: .6 }), root = new THREE.Vector3(.86, BASE_T, -.2);
-  [['2', .53, .84, .15], ['0', .74, .92, .05], ['2', .96, .92, -.05], ['7', 1.17, .84, -.15]].forEach(([ch, x, y, tilt], i) => {
-    const g = new THREE.Group(); g.position.copy(root); scene.add(g);
-    const top = new THREE.Vector3(x - root.x, y - .1, i * .012), s = new THREE.Mesh(new THREE.CylinderGeometry(.007, .007, top.length(), 6), stick);
-    s.position.copy(top).multiplyScalar(.5); s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), top.clone().normalize()); s.castShadow = true;
-    const d = piece((c, m, W, H) => S.digit(c, m, W, H, ch), .27, .33, { trim: 3, thick: .02 }); d.position.set(top.x, top.y + .1, top.z + .012); d.rotation.z = tilt;
-    g.add(s, d); digits.push(g);
-  });
-}
+  // the street, from the back to the front
+  await rest();
+  standUp(piece(S.skyline, 3.12, 1.22), 0, -1.07, .05);
+  await rest();
+  standUp(piece(S.street, 3.1, 1.0, { trim: 3 }), 0, -.93, .1);
+  await rest();
+  cakeTower = piece(S.cakeTower, .66, 1.38, { trim: 3 }); standUp(cakeTower, -1.16, -.76, .18);
+  await rest();
+  tower = piece(S.tower, S.TOWER.w / S.U, S.TOWER.h / S.U, { trim: 3, thick: .024 }); standUp(tower, 0, -.58, .25);
+  await rest();
+  standUp(piece(S.shop, .84, .46, { trim: 2 }), 1.12, -.6, .34);
+  await rest();
+  standUp(piece(S.counter, .86, .5, { trim: 2 }), 0, -.36, .4);
+  await rest();
+  standUp(piece(S.fence, 3.02, .36), 0, -.24, .45);
+  await rest();
+  const lampL = piece(S.lamp, .3, .95), lampR = lampL.clone();
+  standUp(lampL, -1.47, .08, .5); standUp(lampR, 1.47, .08, .5);
+  await rest();
+  const bakerL = piece((g, m, W, H) => S.baker(g, m, W, H, 'whisk'), .42, .68, { trim: 2 }), bakerR = piece((g, m, W, H) => S.baker(g, m, W, H, 'cupcake'), .42, .68, { trim: 2 });
+  bakers = [bakerL, bakerR]; standUp(bakerL, -.66, .1, .6); standUp(bakerR, .68, .14, .6);
+  await rest();
+  standUp(piece(S.cornerL, .62, .62, { trim: 3 }), -1.26, .32, .7); standUp(piece(S.cornerR, .58, .58, { trim: 3 }), 1.28, .32, .7);
 
-// clock hands: chocolate, with a cherry-red second hand
-const hands = {};
-{
-  const choc = new THREE.MeshStandardMaterial({ color: 0x3b1d12, roughness: .45 }), centre = onSheet(tower, S.TOWER.cx, S.TOWER.cy), R = S.TOWER.r / S.U;
-  const mk = (len, w, mat, z) => {
-    const geo = new THREE.BoxGeometry(w, len, .006); geo.translate(0, len / 2 - len * .15, 0);
-    const m = new THREE.Mesh(geo, mat); m.position.set(centre.x, centre.y, z); m.castShadow = true; tower.add(m); return m;
-  };
-  hands.h = mk(R * .6, .026, choc, .012); hands.m = mk(R * .86, .018, choc, .018);
-  hands.s = mk(R * .95, .007, new THREE.MeshStandardMaterial({ color: 0xc92127, roughness: .5 }), .024);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, .012, 20), choc); cap.rotation.x = Math.PI / 2; cap.position.set(centre.x, centre.y, .03); tower.add(cap);
-}
+  // bakery wheel: the legs stand up with the street, the rim turns, the gondolas stay level
+  {
+    const legs = piece(S.wheelLegs, .86, .98), p = standUp(legs, WHEEL.x, -.7, .3);
+    const rim = piece(S.wheel, WHEEL.r * 2 + .06, WHEEL.r * 2 + .06); wheelSpin.add(rim); wheelSpin.position.set(WHEEL.x, WHEEL.y, .03); p.add(wheelSpin);
+    await rest();
+    const cars = [0, 1, 2, 3].map(i => piece((g, m, W, H) => S.gondola(g, m, W, H, i), .27, .3));
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2, g = i < 4 ? cars[i] : cars[i - 4].clone(), hang = new THREE.Group();
+      g.position.y = -.08; g.scale.setScalar(.82); hang.position.set(Math.cos(a) * WHEEL.r, Math.sin(a) * WHEEL.r, .025); hang.add(g); wheelSpin.add(hang); gondolas.push(hang);
+    }
+  }
 
-/* ---------------- bulbs: the sign, the wheel and a garland across the front ---------------- */
-const signBulbs = bulbString(sign, sign.userData.extra.map(([x, y]) => onSheet(sign, x, y).setZ(.014)), .02);
-const wheelBulbs = bulbString(wheelSpin, Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * WHEEL.r, Math.sin(a) * WHEEL.r, .014); }), .0125);
-const towerBulbs = bulbString(tower, tower.userData.extra.map(([x, y]) => onSheet(tower, x, y).setZ(.012)), .0135);
-const cakeBulbs = bulbString(cakeTower, cakeTower.userData.extra.map(([x, y]) => onSheet(cakeTower, x, y).setZ(.01)), .0115);
-const garland = new THREE.Group(); garland.position.set(0, BASE_T, .74); scene.add(garland);
-const garlandBulbs = (() => {
-  const P = [[-1.56, .3], [-.78, .13], [0, .26], [.78, .13], [1.56, .3]].map(([x, y]) => new THREE.Vector3(x, y, 0)), curve = new THREE.CatmullRomCurve3(P);
-  garland.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 60, .005, 5), new THREE.MeshStandardMaterial({ color: 0x2b3a22, roughness: .8 })));
-  const post = new THREE.MeshStandardMaterial({ color: 0xc8955a, roughness: .6 });
-  for (const [x, h] of [[-1.56, .32], [0, .28], [1.56, .32]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, h, 8), post); m.position.set(x, h / 2, 0); m.castShadow = true; garland.add(m); }
-  return bulbString(garland, curve.getSpacedPoints(30).map(p => p.setY(p.y - .022)), .021, [[1, .16, .12], [1, .62, .2], [1, .3, .42], [.25, .8, .42]]);
-})();
-const lampHalos = [lampL, lampR].map(l => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.55, .55), haloMat()); m.material.color.setRGB(.34, .22, .1); m.renderOrder = 10; m.position.copy(onSheet(l, 51, 48)).setZ(.02); l.add(m); return m; });
+  // 2027: iced cookies on sticks, they spring up one by one
+  {
+    const stick = new THREE.MeshStandardMaterial({ color: 0xf1e2c4, roughness: .6 }), root = new THREE.Vector3(.86, BASE_T, -.2);
+    for (const [i, [ch, x, y, tilt]] of [['2', .53, .84, .15], ['0', .74, .92, .05], ['2', .96, .92, -.05], ['7', 1.17, .84, -.15]].entries()) {
+      await rest();
+      const g = new THREE.Group(); g.visible = false; g.position.copy(root); scene.add(g);
+      const top = new THREE.Vector3(x - root.x, y - .1, i * .012), s = new THREE.Mesh(new THREE.CylinderGeometry(.007, .007, top.length(), 6), stick);
+      s.position.copy(top).multiplyScalar(.5); s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), top.clone().normalize()); s.castShadow = true;
+      const d = piece((c, m, W, H) => S.digit(c, m, W, H, ch), .27, .33, { trim: 3, thick: .02 }); d.position.set(top.x, top.y + .1, top.z + .012); d.rotation.z = tilt;
+      g.add(s, d); digits.push(g);
+    }
+  }
+
+  // clock hands: chocolate, with a cherry-red second hand
+  {
+    const choc = new THREE.MeshStandardMaterial({ color: 0x3b1d12, roughness: .45 }), centre = onSheet(tower, S.TOWER.cx, S.TOWER.cy), R = S.TOWER.r / S.U;
+    const mk = (len, w, mat, z) => {
+      const geo = new THREE.BoxGeometry(w, len, .006); geo.translate(0, len / 2 - len * .15, 0);
+      const m = new THREE.Mesh(geo, mat); m.position.set(centre.x, centre.y, z); m.castShadow = true; tower.add(m); return m;
+    };
+    hands.h = mk(R * .6, .026, choc, .012); hands.m = mk(R * .86, .018, choc, .018);
+    hands.s = mk(R * .95, .007, new THREE.MeshStandardMaterial({ color: 0xc92127, roughness: .5 }), .024);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, .012, 20), choc); cap.rotation.x = Math.PI / 2; cap.position.set(centre.x, centre.y, .03); tower.add(cap);
+  }
+
+  await rest();
+  // bulbs: the sign, the wheel and a garland across the front
+  signBulbs = bulbString(sign, sign.userData.extra.map(([x, y]) => onSheet(sign, x, y).setZ(.014)), .02);
+  wheelBulbs = bulbString(wheelSpin, Array.from({ length: 24 }, (_, i) => { const a = i / 24 * Math.PI * 2; return new THREE.Vector3(Math.cos(a) * WHEEL.r, Math.sin(a) * WHEEL.r, .014); }), .0125);
+  towerBulbs = bulbString(tower, tower.userData.extra.map(([x, y]) => onSheet(tower, x, y).setZ(.012)), .0135);
+  cakeBulbs = bulbString(cakeTower, cakeTower.userData.extra.map(([x, y]) => onSheet(cakeTower, x, y).setZ(.01)), .0115);
+  garland = new THREE.Group(); garland.visible = false; garland.position.set(0, BASE_T, .74); scene.add(garland);
+  garlandBulbs = (() => {
+    const P = [[-1.56, .3], [-.78, .13], [0, .26], [.78, .13], [1.56, .3]].map(([x, y]) => new THREE.Vector3(x, y, 0)), curve = new THREE.CatmullRomCurve3(P);
+    garland.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 60, .005, 5), new THREE.MeshStandardMaterial({ color: 0x2b3a22, roughness: .8 })));
+    const post = new THREE.MeshStandardMaterial({ color: 0xc8955a, roughness: .6 });
+    for (const [x, h] of [[-1.56, .32], [0, .28], [1.56, .32]]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, h, 8), post); m.position.set(x, h / 2, 0); m.castShadow = true; garland.add(m); }
+    return bulbString(garland, curve.getSpacedPoints(30).map(p => p.setY(p.y - .022)), .021, [[1, .16, .12], [1, .62, .2], [1, .3, .42], [.25, .8, .42]]);
+  })();
+  [lampL, lampR].forEach(l => { const m = new THREE.Mesh(new THREE.PlaneGeometry(.55, .55), haloMat()); m.material.color.setRGB(.34, .22, .1); m.renderOrder = 10; m.position.copy(onSheet(l, 51, 48)).setZ(.02); l.add(m); });
+  await rest(); await buildNote(); await rest();
+  await compile();
+  bloom.enabled = !low; // nothing on the cover is bright enough to bloom, so its shaders can wait until here
+  built = true;
+}
+// prepare the shaders in the background where the browser can (most can), instead of freezing on first use
+async function compile() {
+  const was = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget1); // same output settings as the real drawing
+  const done = renderer.compileAsync(scene, camera); renderer.setRenderTarget(was);
+  await Promise.race([done, new Promise(r => setTimeout(r, 4000))]);
+}
 
 /* ---------------- fireworks (behind the clock, in front of the sky) ---------------- */
 const FW_MAX = 2200;
@@ -640,7 +687,7 @@ const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, sample
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .3, .3, 2.6);
-composer.addPass(bloom);
+composer.addPass(bloom); bloom.enabled = false; // switched on once the inside is built
 const vignette = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, uAmt: { value: .55 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -687,7 +734,7 @@ window.__popSound = () => music.pop();
 let state = 'closed';   // closed | opening | closing
 let tOpen = 0;          // timeline clock (seconds since tap)
 let closeFrom = 0, closeT = 0;
-let midnightDone = false, uiShown = false, nextLaunch = 0;
+let wantOpen = false, midnightDone = false, uiShown = false, nextLaunch = 0;
 const TL = { cam: 4.2, lid: [.5, 3.0], crest: [3.5, .9], digits: 3.9, garland: [3.6, .9], count: 5.6, step: 1.0, slide: [12.2, 1.8], unfold: [14.2, 2.2], ui: 16.8, close: 2.6 };
 const MIDNIGHT = TL.count + 5 * TL.step;
 const pointer = new THREE.Vector2(), pointerS = new THREE.Vector2();
@@ -702,7 +749,8 @@ function foldAt(t) {
     pivot.visible = up > .01; // tips must not peek out of a shut card
   });
   // draw only the side of the lid that can be seen
-  sign.visible = ornaments.visible = up > .003; coverSheets.visible = up < .97;
+  coverSheets.visible = up < .97; if (!built) return;
+  sign.visible = ornaments.visible = up > .003;
   // extras that would stick out of a shut card come up afterwards
   const c = easeBack(win(t, ...TL.crest)); crest.visible = c > 0; crest.position.y = lerp(CH - CREST_H / 2 - .1, CH + CREST_H / 2 - .03, c);
   digits.forEach((g, i) => { const k = easeBack(win(t, TL.digits + i * .16, .7)); g.visible = k > 0; g.scale.setScalar(Math.max(k, .001)); g.rotation.z = Math.sin(time * 1.1 + i * 1.3) * .03 * k; });
@@ -711,6 +759,7 @@ function foldAt(t) {
   bakers.forEach((m, i) => { m.rotation.z = Math.sin(time * 1.9 + i * 2) * .035; });
 }
 function clockAt(t) {
+  if (!built) return;
   // 11:59:55 → 12:00:00 at MIDNIGHT, then real ticking
   let sec;
   if (t < TL.count + TL.step) sec = 55;
@@ -748,6 +797,9 @@ function applyTimeline(t) {
 function openCard() {
   if (state !== 'closed') return;
   countStep('2-tap-card', '2. แตะเปิดการ์ด');
+  if (!built) { // tapped before the inside is ready: say so, and open as soon as it is
+    wantOpen = true; $('openBtn').textContent = 'กำลังเปิดการ์ด…'; $('openBtn').setAttribute('aria-busy', 'true'); return;
+  }
   state = 'opening'; tOpen = 0; midnightDone = false; uiShown = false; lastCount = null;
   $('openBtn').hidden = true; $('after').hidden = true; $('tapHint').hidden = true;
   unsettleCardConfetti();
@@ -804,7 +856,7 @@ addEventListener('click', e => {
 }, true);
 
 /* ---------------- loop ---------------- */
-let visible = true;
+let visible = true, redraw = true; // redraw: the cover needs a new picture (first one, or the screen changed size)
 new IntersectionObserver(es => { visible = es[0].isIntersecting; }, { threshold: .02 }).observe($('stage'));
 document.addEventListener('visibilitychange', () => { if (document.hidden) music.on && music.ctx.suspend(); else music.on && music.ctx.resume(); });
 
@@ -815,6 +867,7 @@ function resize() {
   camera.aspect = w / h; camera.updateProjectionMatrix();
   VIEWS.note.target.y = camera.aspect < .7 ? .66 : .82; // on phones the scene sits higher, so the letter clears the buttons
   fwMat.uniforms.uScale.value = h * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  redraw = true;
   const d = fitDist(...VIEWS.open.half); scene.fog.near = d + 3; scene.fog.far = d + 16;
 }
 // follows the canvas itself, not just the window: Safari can start this script before the stylesheet has given the canvas its size
@@ -851,11 +904,13 @@ addEventListener('scroll', () => { if (!scrolledDown && scrollY > hintBase + 60)
 let fpsT = 0, fpsN = 0, fpsChecks = 0, fpsFrame = 0;
 function frame() {
   requestAnimationFrame(frame);
+  // while the inside is being built the cover stands still: on a slow phone every extra frame makes that wait longer
+  if (!built && !redraw) return; redraw = false;
   clock.update(); if (!visible) return;
   const raw = clock.getDelta();
   // the cap keeps big jumps out of the physics; 1/10 s lets the show keep real time even at ~10 fps
   const dt = Math.min(raw, 1 / 10); time += dt;
-  if (!low && fpsChecks < 8 && raw < .25 && !FULL) { // ignore one-off stalls (shader compile, tab switch)
+  if (built && !low && fpsChecks < 8 && raw < .25 && !FULL) { // ignore one-off stalls (shader compile, tab switch)
     fpsT += raw; fpsN++;
     if (fpsT > 1.5) { if (fpsN / fpsT < 24) goLow(); fpsT = 0; fpsN = 0; fpsChecks++; }
   }
@@ -897,7 +952,7 @@ function frame() {
   // marquee bulbs: a wave of light runs round the sign, each bulb fading right down and coming back; all light up at midnight
   const flash = midnightDone ? Math.max(0, 1 - (tOpen - MIDNIGHT) / 1.5) : 0;
   if (coverSheets.visible) coverBulbs(0, .6);
-  signBulbs(flash); wheelBulbs(flash, .7); garlandBulbs(flash); towerBulbs(flash, .75); cakeBulbs(flash, .75);
+  if (built) { signBulbs(flash); wheelBulbs(flash, .7); garlandBulbs(flash); towerBulbs(flash, .75); cakeBulbs(flash, .75); }
 
   // a soft band of light glides over the gold, a little more as the finger moves
   if (!reduceMotion) scene.environmentRotation.y = Math.sin(time * .32) * .5 + pointerS.x * .25;
@@ -911,12 +966,15 @@ function frame() {
 }
 
 /* ---------------- boot ---------------- */
-function boot() {
+async function boot() {
   resize(); scatterConfetti(); applyTimeline(0); camera.position.copy(camPos); camera.lookAt(camTgt);
+  await compile(); // the loading text keeps moving meanwhile
   frame();
-  setTimeout(() => $('loading').classList.add('gone'), 300);
-  const at = new URLSearchParams(location.search).get('at'); // preview helper: ?at=8 jumps into the timeline
+  requestAnimationFrame(() => $('loading').classList.add('gone'));
+  await buildInside();
+  const q = new URLSearchParams(location.search), at = q.get('at'); // preview helper: ?at=8 jumps into the timeline
   if (at !== null) { openCard(); tOpen = +at; if (tOpen > MIDNIGHT) { midnightDone = false; tOpen = Math.max(tOpen, MIDNIGHT); } }
-  if (new URLSearchParams(location.search).has('freeze')) window.__freeze = true;
+  else if (wantOpen) openCard();
+  if (q.has('freeze')) window.__freeze = true;
 }
 boot();
